@@ -1,8 +1,12 @@
 # Common Record secrets and infrastructure setup
 
-Status: repository-side preparation only. No 1Password item, HCP workspace,
-Neon resource, Cloudflare resource, GitHub secret, Terraform state, or
-production database row was created or changed by this setup.
+Status (2026-12-04): The personally owned 1Password account now has the
+`CommonRecordInfra` and `CommonRecordDeploy` vaults and the three named items
+below. Their credential fields are empty. A read-only service account can see
+only `CommonRecordDeploy`; its bootstrap token is stored in the personal
+`Personal` vault. No HCP workspace, Neon resource, Cloudflare resource,
+GitHub secret, Terraform state, or production database row was created or
+changed by this step.
 
 ## Account boundary
 
@@ -13,9 +17,9 @@ separate personal account; confirm ownership and the ability to retain it
 after leaving before using it. Never send the account password, Secret Key,
 service-account token, API tokens, or database password in chat or a PR.
 
-Create two vaults, `CommonRecordInfra` and `CommonRecordDeploy`, in the personal account. The tracked
-files in `config/onepassword.*.env` contain **references only**, not values.
-Create these items and fields in their respective vaults:
+The two vaults and item shells below are created. Fill the fields in the
+personal 1Password app. The tracked files in `config/onepassword.*.env`
+contain **references only**, not values.
 
 | Vault / item | Fields | Purpose |
 | --- | --- | --- |
@@ -23,11 +27,11 @@ Create these items and fields in their respective vaults:
 | `CommonRecordInfra/neon-production-db` | `terraform-direct-uri`, `host`, `database`, `migration-user`, `migration-password` | Direct Terraform backend URI and a separate migration credential. Do not use the Hyperdrive pooled URI for Terraform state or migrations. |
 | `CommonRecordDeploy/cloudflare-deploy` | `api-token` | Cloudflare token limited to the Worker resources needed by deployment. |
 
-Keep the 1Password CI service-account token in a separate personal-only vault,
-not in a vault it can read. Grant the CI service account read access only to
-the `CommonRecordDeploy` vault; use a second identity for
-database migrations if they are automated. The bootstrap token will be the
-**only** long-lived GitHub environment secret for the 1Password integration.
+The CI service-account token is in the personal-only `Personal` vault, which
+the service account cannot read. It has read access only to
+`CommonRecordDeploy`; use a second identity for database migrations if they
+are automated. The bootstrap token will be the **only** long-lived GitHub
+environment secret for the 1Password integration after the cutover.
 The current GitHub Cloudflare token remains until the new path is tested, then
 it should be revoked and removed. Runtime copies in Cloudflare Worker secrets
 and Hyperdrive remain necessary; 1Password is the authoritative inventory,
@@ -38,7 +42,7 @@ not a replacement for those runtime bindings.
 The installed `op` CLI is available. Set `COMMON_RECORD_OP_ACCOUNT` to the
 personal account **ID** or sign-in address in your own shell. The wrapper
 refuses to guess an account, so it cannot silently use the work login. For
-example, after creating the personal vault items:
+example, after filling the personal vault items:
 
 ```bash
 COMMON_RECORD_OP_ACCOUNT=<personal-account-id> scripts/with-1password.sh neon terraform -chdir=infra/neon plan
@@ -47,8 +51,9 @@ COMMON_RECORD_OP_ACCOUNT=<personal-account-id> scripts/with-1password.sh db psql
 
 The first command is a **plan**, not an apply. The second is read-only. Avoid
 passing credentials in command arguments or writing a resolved `.env` file.
-Each profile injects only its own secret set; `op run` masks resolved values
-in subprocess output by default. Do not use `--no-masking`.
+Each profile injects only its own secret set and refuses to run while a
+required field is empty; `op run` masks resolved values in subprocess output
+by default. Do not use `--no-masking`.
 
 ## Independent Terraform state
 

@@ -28,4 +28,19 @@ case "$profile" in
 esac
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 env_file="$script_dir/../config/onepassword.$profile.env"
-exec op --account "$COMMON_RECORD_OP_ACCOUNT" run --env-file="$env_file" -- "$@"
+exec op --account "$COMMON_RECORD_OP_ACCOUNT" run --env-file="$env_file" -- bash -c '
+  profile="$1"
+  shift
+  case "$profile" in
+    neon) required=(NEON_API_KEY PG_CONN_STR) ;;
+    db) required=(PGHOST PGDATABASE PGUSER PGPASSWORD) ;;
+    cloudflare) required=(CLOUDFLARE_API_TOKEN) ;;
+  esac
+  for name in "${required[@]}"; do
+    if [ -z "${!name:-}" ]; then
+      echo "Missing $name in the selected 1Password account; fill its vault item before running this profile." >&2
+      exit 2
+    fi
+  done
+  exec "$@"
+' _ "$profile" "$@"
