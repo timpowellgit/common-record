@@ -18,6 +18,7 @@ type FilingPackageProps = {
   onPreflightChange: (preflight: PreflightState) => void;
   onPublicUpdate: (title: string) => void;
   allowPrinting?: boolean;
+  disabled?: boolean;
 };
 
 function submissionSummary(planRequest: FilingRequest) {
@@ -46,11 +47,12 @@ export function FilingPackage({
   onPreflightChange,
   onPublicUpdate,
   allowPrinting = true,
+  disabled = false,
 }: FilingPackageProps) {
   const [requester, setRequester] = useState<RequesterDetails>(emptyRequesterDetails);
   const [showLetter, setShowLetter] = useState(false);
 
-  if (!planRequest) {
+  if (allowPrinting && !planRequest) {
     return (
       <details className="operator-package">
         <summary>Filing package</summary>
@@ -62,17 +64,24 @@ export function FilingPackage({
     );
   }
 
-  const submission = allowPrinting
+  const submission = allowPrinting && planRequest
     ? submissionSummary(planRequest)
     : { route: request.filingMethod, destination: request.filingDestination };
   const preflight: PreflightState = request.preflight ?? {};
-  const today = localToday();
-  const routeResearchCurrent = planRequest.routeStatus === "verified" &&
-    planRequest.feeStatus === "verified" &&
-    planRequest.verifiedOn <= today && today <= planRequest.expiresOn;
-  const ready = filingPackageReady(preflight, requester, planRequest, today);
+  const today = allowPrinting ? localToday() : new Date().toISOString().slice(0, 10);
+  const route = request.filingRoute;
+  const routeResearchCurrent = allowPrinting && planRequest
+    ? planRequest.routeStatus === "verified" &&
+      planRequest.feeStatus === "verified" &&
+      planRequest.verifiedOn <= today && today <= planRequest.expiresOn
+    : !!route && route.isCurrent && route.feeStatus === "verified" &&
+      route.contactStatus === "verified" && route.verifiedOn <= today &&
+      today <= route.expiresOn;
+  const ready = allowPrinting && planRequest
+    ? filingPackageReady(preflight, requester, planRequest, today)
+    : false;
 
-  const letter = showLetter && ready
+  const letter = showLetter && ready && planRequest
     ? buildPrintableLetter(planRequest, requester, today)
     : null;
 
@@ -86,17 +95,22 @@ export function FilingPackage({
             Every check must be completed before approval. Route and fee
             confirmations are valid for today only.
           </p>
-          {!allowPrinting && <p className="operator-package-note">The route below comes from the database. The linked research is a bundled reference draft; check the official source before confirming anything.</p>}
-          <p className="operator-package-note">
+          {allowPrinting && planRequest ? <p className="operator-package-note">
             Route research checked {planRequest.verifiedOn}; review due {planRequest.expiresOn}.{" "}
             <a href={planRequest.sourceUrl} target="_blank" rel="noreferrer">
               Check the official source
-            </a>
-            .
-          </p>
+            </a>.
+          </p> : route && <p className="operator-package-note">
+            Server route reviewed {route.verifiedOn}; review due {route.expiresOn}.{" "}
+            <a href={route.sourceUrl} target="_blank" rel="noreferrer">
+              Check the official source
+            </a> before confirming the route and fee today.
+          </p>}
           {!routeResearchCurrent && (
             <p className="operator-gate-error" role="alert">
-              Route research is unverified or past its review date. Check the official source and update the reviewed route data before printing.
+              {allowPrinting
+                ? "Route research is unverified or past its review date. Check the official source and update the reviewed route data before printing."
+                : "The server route verification is missing, unverified, or expired. Refresh the institution route record before confirming the route or approving this request."}
             </p>
           )}
           {preflightChecks.map((check) => (
@@ -106,7 +120,7 @@ export function FilingPackage({
                 checked={preflight[check.id] === true &&
                   (check.id === "route" ? preflight.routeConfirmedOn === today :
                     check.id === "fee" ? preflight.feeConfirmedOn === today : true)}
-                disabled={!routeResearchCurrent && (check.id === "route" || check.id === "fee")}
+                disabled={disabled || (!routeResearchCurrent && (check.id === "route" || check.id === "fee"))}
                 onChange={(event) => {
                   const next = { ...preflight, [check.id]: event.target.checked };
                   if (check.id === "route") next.routeConfirmedOn = event.target.checked ? today : undefined;
@@ -121,12 +135,14 @@ export function FilingPackage({
           <p className="operator-package-destination">
             <strong>{submission.route}</strong>
             <span>{submission.destination}</span>
-            {planRequest.submission.instructions && (
+            {allowPrinting && planRequest?.submission.instructions && (
               <small>{planRequest.submission.instructions}</small>
             )}
             <small>
               Estimated application fee:{" "}
-              {formatFeeCents(planRequest.estimatedApplicationFeeCents)}
+              {allowPrinting && planRequest
+                ? formatFeeCents(planRequest.estimatedApplicationFeeCents)
+                : formatFeeCents(Math.round(request.applicationFee * 100))}
             </small>
           </p>
         </fieldset>
@@ -178,7 +194,7 @@ export function FilingPackage({
       </div>
 
       {allowPrinting ? <div className="operator-package-actions">
-        <button type="button" disabled={!ready} onClick={() => setShowLetter(filingPackageReady(preflight, requester, planRequest, localToday()))}>
+        <button type="button" disabled={!ready} onClick={() => setShowLetter(!!planRequest && filingPackageReady(preflight, requester, planRequest, localToday()))}>
           Print request letter
         </button>
         {!ready && (
@@ -201,7 +217,7 @@ export function FilingPackage({
           <div className="letter-dialog" role="dialog" aria-modal="true" aria-label="Request letter preview" onMouseDown={(event) => event.stopPropagation()}>
             <div className="letter-actions">
               <button type="button" onClick={() => {
-                if (filingPackageReady(preflight, requester, planRequest, localToday())) window.print();
+                if (planRequest && filingPackageReady(preflight, requester, planRequest, localToday())) window.print();
                 else setShowLetter(false);
               }}>
                 Print

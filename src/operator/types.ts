@@ -25,6 +25,14 @@ export type OperatorRequest = {
   institution: string;
   filingMethod: string;
   filingDestination: string;
+  filingRoute?: {
+    sourceUrl: string;
+    verifiedOn: string;
+    expiresOn: string;
+    isCurrent: boolean;
+    feeStatus: string;
+    contactStatus: string;
+  };
   status: RequestStatus;
   applicationFee: number;
   quotedFee: number | null;

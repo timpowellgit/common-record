@@ -26,6 +26,14 @@ const request: OperatorRequestRow = {
   institution: "University Health Network",
   filingMethod: "email",
   filingDestination: "foi@example.invalid",
+  filingRoute: {
+    sourceUrl: "https://example.invalid/foi",
+    verifiedOn: "2026-10-06",
+    expiresOn: "2026-11-05",
+    isCurrent: true,
+    feeStatus: "verified",
+    contactStatus: "verified",
+  },
   status: "draft",
   applicationFeeCents: 500,
   quotedFeeCents: null,
@@ -41,6 +49,8 @@ const request: OperatorRequestRow = {
 function makeDb(overrides: Partial<Db> = {}): Db {
   return {
     health: async () => true,
+    listPublicCampaigns: async () => [],
+    publicCampaign: async () => null,
     campaignTimeline: async () => [],
     findStaffByEmail: async () => staff,
     createRequestEvent: async () => null,

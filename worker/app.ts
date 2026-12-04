@@ -40,6 +40,27 @@ export function createApp({ db, operatorAuth }: AppDeps) {
     });
   });
 
+  app.get("/api/campaigns", async (c) => {
+    if (!db) return c.json({ error: "Database is not configured." }, 503);
+    try {
+      return c.json({ campaigns: await db.listPublicCampaigns() });
+    } catch {
+      return c.json({ error: "Campaigns are temporarily unavailable." }, 503);
+    }
+  });
+
+  app.get("/api/campaigns/:slug", async (c) => {
+    const slug = c.req.param("slug");
+    if (!slugPattern.test(slug)) return c.json({ error: "Unknown campaign." }, 404);
+    if (!db) return c.json({ error: "Database is not configured." }, 503);
+    try {
+      const campaign = await db.publicCampaign(slug);
+      return campaign ? c.json({ campaign }) : c.json({ error: "Unknown campaign." }, 404);
+    } catch {
+      return c.json({ error: "The campaign is temporarily unavailable." }, 503);
+    }
+  });
+
   app.get("/api/campaigns/:slug/timeline", async (c) => {
     const slug = c.req.param("slug");
     if (!slugPattern.test(slug)) {

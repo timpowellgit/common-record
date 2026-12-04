@@ -19,6 +19,8 @@ const anonymous: OperatorAuth = { authenticate: async () => null };
 function makeDb(overrides: Partial<Db> = {}): Db {
   return {
     health: async () => true,
+    listPublicCampaigns: async () => [],
+    publicCampaign: async () => null,
     campaignTimeline: async () => [],
     findStaffByEmail: async () => operator,
     createRequestEvent: async () => ({ id: "42", occurredOn: "2026-10-06" }),
@@ -60,6 +62,14 @@ describe("operator API", () => {
       institution: "University Health Network",
       filingMethod: "mail",
       filingDestination: "Toronto",
+      filingRoute: {
+        sourceUrl: "https://example.invalid/foi",
+        verifiedOn: "2026-10-06",
+        expiresOn: "2026-11-05",
+        isCurrent: true,
+        feeStatus: "verified",
+        contactStatus: "verified",
+      },
       status: "draft",
       applicationFeeCents: 500,
       quotedFeeCents: null,

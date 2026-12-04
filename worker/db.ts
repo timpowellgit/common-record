@@ -12,6 +12,20 @@ export type TimelineRow = {
   approvedAt: string;
 };
 
+export type PublicCampaignRow = {
+  slug: string;
+  title: string;
+  question: string;
+  status: string;
+  legislation: string;
+  recordsStart: string;
+  recordsEnd: string;
+  outputDescription: string;
+  dataStatus: string;
+  institutionCount: number;
+  places: { code: string; name: string }[];
+};
+
 export type StaffUser = {
   id: string;
   email: string;
@@ -48,6 +62,14 @@ export type OperatorRequestRow = {
   institution: string;
   filingMethod: string;
   filingDestination: string;
+  filingRoute: {
+    sourceUrl: string;
+    verifiedOn: string;
+    expiresOn: string;
+    isCurrent: boolean;
+    feeStatus: string;
+    contactStatus: string;
+  };
   status: string;
   applicationFeeCents: number;
   quotedFeeCents: number | null;
@@ -78,6 +100,8 @@ export type OperatorRequestPatchResult =
 export type Db = {
   health(): Promise<boolean>;
   campaignTimeline(campaignSlug: string): Promise<TimelineRow[]>;
+  listPublicCampaigns(): Promise<PublicCampaignRow[]>;
+  publicCampaign(campaignSlug: string): Promise<PublicCampaignRow | null>;
   findStaffByEmail(email: string): Promise<StaffUser | null>;
   createRequestEvent(event: NewRequestEvent): Promise<CreatedEvent | null>;
   /** Optional until the additive operator-workflow migration is applied. */
@@ -92,6 +116,12 @@ type OperatorRequestQueryRow = {
   institution: string;
   filing_method: string;
   filing_destination: string;
+  route_source_url: string;
+  route_verified_on: string;
+  route_expires_on: string;
+  route_is_current: boolean;
+  route_fee_status: string;
+  route_contact_status: string;
   status: string;
   application_fee_cents: number;
   quoted_fee_cents: number | null;
@@ -109,6 +139,12 @@ const operatorRequestsQuery = `
          i.legal_name as institution,
          fr.submission_kind::text as filing_method,
          fr.destination as filing_destination,
+         fr.source_url as route_source_url,
+         to_char(fr.verified_at, 'YYYY-MM-DD') as route_verified_on,
+         to_char(fr.expires_at, 'YYYY-MM-DD') as route_expires_on,
+         fr.is_current as route_is_current,
+         fr.fee_status::text as route_fee_status,
+         fr.contact_status::text as route_contact_status,
          r.status::text as status,
          fr.application_fee_cents as application_fee_cents,
          w.quoted_fee_cents as quoted_fee_cents,
@@ -159,6 +195,14 @@ function mapOperatorRequest(row: OperatorRequestQueryRow): OperatorRequestRow {
     institution: row.institution,
     filingMethod: row.filing_method,
     filingDestination: row.filing_destination,
+    filingRoute: {
+      sourceUrl: row.route_source_url,
+      verifiedOn: row.route_verified_on,
+      expiresOn: row.route_expires_on,
+      isCurrent: row.route_is_current,
+      feeStatus: row.route_fee_status,
+      contactStatus: row.route_contact_status,
+    },
     status: row.status,
     applicationFeeCents: row.application_fee_cents,
     quotedFeeCents: row.quoted_fee_cents,
@@ -193,6 +237,75 @@ const timelineQuery = `
     and e.event_type::text <> 'note'
   order by e.occurred_on asc, e.approved_at asc
 `;
+
+// A campaign becomes discoverable only after an operator has approved at
+// least one public event. The projection deliberately never joins requester,
+// filing-route, or operator-note tables.
+const publicCampaignsQuery = `
+  select c.slug, c.title, c.question, c.status::text as status,
+         c.legislation,
+         to_char(c.records_start, 'YYYY-MM-DD') as records_start,
+         to_char(c.records_end, 'YYYY-MM-DD') as records_end,
+         c.output_description, c.data_status::text as data_status,
+         (select count(*)::int from campaign_institution ci
+          where ci.campaign_id = c.id) as institution_count,
+         coalesce((
+           select jsonb_agg(jsonb_build_object('code', x.code, 'name', x.name_en)
+                            order by x.name_en)
+           from (
+             select p.code, p.name_en
+             from campaign_institution ci
+             join institution i on i.id = ci.institution_id
+             join place p on p.id = i.place_id
+             where ci.campaign_id = c.id and p.type in ('province', 'municipality')
+             union
+             select parent.code, parent.name_en
+             from campaign_institution ci
+             join institution i on i.id = ci.institution_id
+             join place p on p.id = i.place_id
+             join place parent on parent.id = p.parent_id
+             where ci.campaign_id = c.id and parent.type = 'province'
+           ) x
+         ), '[]'::jsonb) as places
+  from campaign c
+  where ($1::text is null or c.slug = $1)
+    and exists (
+      select 1 from request_event e
+      where e.campaign_id = c.id and e.visibility = 'public'
+        and e.approved_at is not null
+    )
+  order by c.created_at desc, c.id desc
+`;
+
+type PublicCampaignQueryRow = {
+  slug: string;
+  title: string;
+  question: string;
+  status: string;
+  legislation: string;
+  records_start: string;
+  records_end: string;
+  output_description: string;
+  data_status: string;
+  institution_count: number;
+  places: { code: string; name: string }[];
+};
+
+function mapPublicCampaign(row: PublicCampaignQueryRow): PublicCampaignRow {
+  return {
+    slug: row.slug,
+    title: row.title,
+    question: row.question,
+    status: row.status,
+    legislation: row.legislation,
+    recordsStart: row.records_start,
+    recordsEnd: row.records_end,
+    outputDescription: row.output_description,
+    dataStatus: row.data_status,
+    institutionCount: row.institution_count,
+    places: row.places,
+  };
+}
 
 type TimelineQueryResult = {
   id: string;
@@ -294,6 +407,20 @@ export function createDbFromConnectionString(connectionString: string): Db {
               ? row.approved_at.toISOString()
               : String(row.approved_at),
           }));
+      });
+    },
+
+    listPublicCampaigns() {
+      return withClient(connectionString, async (client) => {
+        const result = await client.query<PublicCampaignQueryRow>(publicCampaignsQuery, [null]);
+        return result.rows.map(mapPublicCampaign);
+      });
+    },
+
+    publicCampaign(campaignSlug: string) {
+      return withClient(connectionString, async (client) => {
+        const result = await client.query<PublicCampaignQueryRow>(publicCampaignsQuery, [campaignSlug]);
+        return result.rows[0] ? mapPublicCampaign(result.rows[0]) : null;
       });
     },
 

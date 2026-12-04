@@ -239,6 +239,7 @@ export function OperatorDashboard({
               request={request}
               planRequest={planRequestById.get(request.id) ?? planRequestById.get(request.institution)}
               allowPrinting={mode === "demo"}
+              disabled={pendingId === request.id}
               onPreflightChange={(preflight) =>
                 void updateRequest(
                   request.id,
