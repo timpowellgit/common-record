@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { demoNursingAgencyFilingPlan } from "./data/demo-filing-plan";
 import { OperatorDashboard, OperatorGate } from "./operator";
 import { PublicTimeline } from "./public/PublicTimeline";
@@ -152,6 +152,53 @@ function App() {
   const selectedId = route.startsWith("#/campaign/") ? route.slice("#/campaign/".length) : null;
   const selected = campaigns.find((campaign) => campaign.id === selectedId) ?? null;
   const active = selected ?? campaigns[0];
+  const activeDialog = showFilingPlan ? "filing" : showContribution ? "contribution" : showProposal ? "proposal" : selected ? "campaign" : null;
+  const returnFocus = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!activeDialog) {
+      if (returnFocus.current?.isConnected) returnFocus.current.focus();
+      returnFocus.current = null;
+      return;
+    }
+    if (!returnFocus.current && document.activeElement instanceof HTMLElement) {
+      returnFocus.current = document.activeElement;
+    }
+    const dialog = document.querySelector<HTMLElement>(`[data-dialog="${activeDialog}"]`);
+    if (!dialog) return;
+    dialog.focus();
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        if (activeDialog === "filing") setShowFilingPlan(false);
+        else if (activeDialog === "contribution") setShowContribution(false);
+        else if (activeDialog === "proposal") setShowProposal(false);
+        else closeCampaign();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const focusable = Array.from(dialog.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      )).filter((element) => !element.closest("[hidden], [inert]"));
+      if (focusable.length === 0) {
+        event.preventDefault();
+        dialog.focus();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [activeDialog]);
 
   useEffect(() => {
     document.title = selected ? `${selected.title} | Common Record` : "Common Record";
@@ -182,7 +229,7 @@ function App() {
   function submitProposal(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setShowProposal(false);
-    notify("Proposal saved for review — this is a prototype, so nothing was submitted.");
+    notify("Proposal preview complete. Nothing was submitted or saved.");
   }
 
   const view = new URLSearchParams(window.location.search).get("view");
@@ -203,7 +250,7 @@ function App() {
 
   return (
     <div className="app-shell civic-site">
-      <header className="site-header civic-header">
+      <header className="site-header civic-header" inert={Boolean(activeDialog)}>
         <a className="brand" href="#top" aria-label="Common Record home">
           <span>Common Record</span>
         </a>
@@ -216,7 +263,7 @@ function App() {
         </nav>
       </header>
 
-      <main id="top">
+      <main id="top" inert={Boolean(activeDialog)}>
         <section className="civic-cover" aria-labelledby="cover-title">
           <div className="civic-cover-lead">
             <p className="civic-label">Issue 01 / Access to information</p>
@@ -279,15 +326,15 @@ function App() {
         </section>
       </main>
 
-      <footer>
+      <footer inert={Boolean(activeDialog)}>
         <div className="brand">Common Record</div>
         <p>A working public-information project. No money collected and no requests filed through this site.</p>
         <span><a href="?view=mockups&concept=magazine">Design archive</a></span>
       </footer>
 
       {selected && (
-        <div className="overlay" role="presentation" onMouseDown={closeCampaign}>
-          <article className="detail-panel" role="dialog" aria-modal="true" aria-labelledby="campaign-title" onMouseDown={(e) => e.stopPropagation()}>
+        <div className="overlay" role="presentation" inert={showFilingPlan || showContribution} onMouseDown={closeCampaign}>
+          <article className="detail-panel" role="dialog" aria-modal="true" aria-labelledby="campaign-title" tabIndex={-1} data-dialog="campaign" onMouseDown={(e) => e.stopPropagation()}>
             <button className="close" type="button" onClick={closeCampaign} aria-label="Close">×</button>
             <p className="kicker">{active.eyebrow}</p>
             <h2 id="campaign-title">{active.title}</h2>
@@ -322,14 +369,14 @@ function App() {
 
       {showProposal && (
         <div className="overlay" role="presentation" onMouseDown={() => setShowProposal(false)}>
-          <form className="form-panel" onSubmit={submitProposal} onMouseDown={(e) => e.stopPropagation()}>
+          <form className="form-panel" role="dialog" aria-modal="true" aria-labelledby="proposal-title" tabIndex={-1} data-dialog="proposal" onSubmit={submitProposal} onMouseDown={(e) => e.stopPropagation()}>
             <button className="close" type="button" onClick={() => setShowProposal(false)} aria-label="Close">×</button>
             <p className="kicker">Propose a public question</p>
-            <h2>What should we try to open?</h2>
+            <h2 id="proposal-title">What should we try to open?</h2>
             <label>Your question<textarea required placeholder="What do you want to know?" /></label>
             <label>Why it matters<textarea required placeholder="Who would use the answer, and how?" /></label>
             <label>Your email<input required type="email" placeholder="you@example.ca" /></label>
-            <button className="button primary wide" type="submit">Save proposal</button>
+            <button className="button primary wide" type="submit">Preview proposal</button>
             <p className="prototype-note">Demo form—nothing is sent or saved.</p>
           </form>
         </div>
@@ -337,10 +384,10 @@ function App() {
 
       {showContribution && (
         <div className="overlay nested" role="presentation" onMouseDown={() => setShowContribution(false)}>
-          <div className="contribution-panel" role="dialog" aria-modal="true" onMouseDown={(e) => e.stopPropagation()}>
+          <div className="contribution-panel" role="dialog" aria-modal="true" aria-labelledby="contribution-title" tabIndex={-1} data-dialog="contribution" onMouseDown={(e) => e.stopPropagation()}>
             <button className="close" type="button" onClick={() => setShowContribution(false)} aria-label="Close">×</button>
             <p className="kicker">Back this question</p>
-            <h2>Choose an amount</h2>
+            <h2 id="contribution-title">Choose an amount</h2>
             <div className="amounts">
               {[1, 5, 10, 25].map((value) => <button className={amount === value ? "active" : ""} type="button" key={value} onClick={() => setAmount(value)}>${value}</button>)}
             </div>
@@ -353,7 +400,7 @@ function App() {
 
       {showFilingPlan && (
         <div className="overlay nested" role="presentation" onMouseDown={() => setShowFilingPlan(false)}>
-          <article className="filing-panel" role="dialog" aria-modal="true" aria-labelledby="filing-plan-title" onMouseDown={(e) => e.stopPropagation()}>
+          <article className="filing-panel" role="dialog" aria-modal="true" aria-labelledby="filing-plan-title" tabIndex={-1} data-dialog="filing" onMouseDown={(e) => e.stopPropagation()}>
             <button className="close" type="button" onClick={() => setShowFilingPlan(false)} aria-label="Close">×</button>
             <p className="kicker">Supervised draft · no submissions</p>
             <h2 id="filing-plan-title">Filing plan compiled.</h2>

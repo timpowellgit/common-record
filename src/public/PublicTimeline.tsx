@@ -13,8 +13,8 @@ type PublicTimelineProps = {
   locale?: Locale;
 };
 
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat("en-CA", { dateStyle: "medium" }).format(
+export function formatTimelineDate(value: string, locale: Locale) {
+  return new Intl.DateTimeFormat(locale === "fr" ? "fr-CA" : "en-CA", { dateStyle: "medium" }).format(
     new Date(`${value.slice(0, 10)}T12:00:00`),
   );
 }
@@ -53,10 +53,10 @@ export function PublicTimeline({ campaignId, locale = "en" }: PublicTimelineProp
 
   if (timeline.length === 0) {
     return (
-      <div className="campaign-timeline empty">
+      <section className="campaign-timeline empty" aria-label={t("timeline.heading", locale)}>
         <span className="mini-label">{t("timeline.heading", locale)}</span>
         <p>{t("timeline.empty", locale)}</p>
-      </div>
+      </section>
     );
   }
 
@@ -76,7 +76,7 @@ export function PublicTimeline({ campaignId, locale = "en" }: PublicTimelineProp
       <ol className="timeline-list">
         {timeline.map((event) => (
           <li key={event.id}>
-            <span className="timeline-date">{formatDate(event.occurredOn)}</span>
+            <time className="timeline-date" dateTime={event.occurredOn} lang={locale}>{formatTimelineDate(event.occurredOn, locale)}</time>
             <div className="timeline-entry">
               <strong>{event.title}</strong>
               {event.detail && <p>{event.detail}</p>}
