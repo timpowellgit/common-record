@@ -1,6 +1,8 @@
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import type { OperatorAuth } from "./auth";
 import type { Db, StaffUser, WorkflowPreflight } from "./db";
+import { isJsonWrite, isSameOriginWrite } from "./security";
 
 type Env = { Variables: { staff: StaffUser } };
 type Dependencies = { db: Db | null; operatorAuth: OperatorAuth };
@@ -43,12 +45,19 @@ function parsePreflight(value: unknown): WorkflowPreflight | null {
 export function createRequestApi({ db, operatorAuth }: Dependencies) {
   const app = new Hono<Env>();
 
+  app.use("*", bodyLimit({
+    maxSize: 8 * 1024,
+    onError: (c) => c.json({ error: "Operator request body is too large." }, 413),
+  }));
+
   app.use("*", async (c, next) => {
     if (!db?.listOperatorRequests || !db.patchOperatorRequest) {
       return c.json({ error: "Request workflow is not configured." }, 503);
     }
     const identity = await operatorAuth.authenticate(c.req.raw);
     if (!identity) return c.json({ error: "Operator access required." }, 401);
+    if (!isSameOriginWrite(c.req.raw)) return c.json({ error: "A same-origin request is required." }, 403);
+    if (!isJsonWrite(c.req.raw)) return c.json({ error: "An application/json body is required." }, 415);
     try {
       const staff = await db.findStaffByEmail(identity.email);
       if (!staff || !readRoles.has(staff.role)) {
