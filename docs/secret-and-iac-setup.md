@@ -1,8 +1,8 @@
 # Common Record secrets and infrastructure setup
 
 Status (2026-12-04): The personally owned 1Password account now has the
-`CommonRecordInfra` and `CommonRecordDeploy` vaults and the three named items
-below. Their credential fields are empty. A read-only service account can see
+`CommonRecordInfra` and `CommonRecordDeploy` vaults and the four structured
+items below. Their credential fields are empty. A read-only service account can see
 only `CommonRecordDeploy`; its bootstrap token is stored in the personal
 `Personal` vault. No HCP workspace, Neon resource, Cloudflare resource,
 GitHub secret, Terraform state, or production database row was created or
@@ -17,15 +17,24 @@ separate personal account; confirm ownership and the ability to retain it
 after leaving before using it. Never send the account password, Secret Key,
 service-account token, API tokens, or database password in chat or a PR.
 
-The two vaults and item shells below are created. Fill the fields in the
-personal 1Password app. The tracked files in `config/onepassword.*.env`
-contain **references only**, not values.
+The two vaults and item shells below are created. They follow the Nymble
+Agent convention of using typed 1Password items and named fields. Fill the
+fields in the personal 1Password app. The tracked files in
+`config/onepassword.*.env` contain **references only**, not values. The
+previous empty Secure Note shell was archived; it is not used by any current
+reference.
 
-| Vault / item | Fields | Purpose |
-| --- | --- | --- |
-| `CommonRecordInfra/neon-api` | `api-key` | Neon project-scoped API key if its permissions suffice for the existing Terraform project; use a narrowly scoped organization key only if required. |
-| `CommonRecordInfra/neon-production-db` | `terraform-direct-uri`, `host`, `database`, `migration-user`, `migration-password` | Direct Terraform backend URI and a separate migration credential. Do not use the Hyperdrive pooled URI for Terraform state or migrations. |
-| `CommonRecordDeploy/cloudflare-deploy` | `api-token` | Cloudflare token limited to the Worker resources needed by deployment. |
+| Vault / item | Type | Fields to fill | Purpose |
+| --- | --- | --- | --- |
+| `CommonRecordInfra/neon-project-api` | API Credential | `credential` | Neon project-scoped API key if its permissions suffice for the existing Terraform project; use a narrowly scoped organization key only if required. |
+| `CommonRecordInfra/neon-terraform-state` | Database | `server`, `database`, `username`, `password`, `direct-uri` | Direct connection for Terraform's PostgreSQL backend. Its `direct-uri` field is concealed in a Terraform backend section. Do not use the Hyperdrive pooled URI. |
+| `CommonRecordInfra/neon-migrations` | Database | `server`, `database`, `username`, `password` | Separate migration role for SQL schema changes. |
+| `CommonRecordDeploy/cloudflare-worker-deploy` | API Credential | `credential` | Cloudflare token limited to the Worker resources needed by deployment. |
+
+The Database items are preselected as PostgreSQL on port 5432. The API
+Credential items identify their providers by hostname. Keep actual secret
+values in 1Password; do not add fields to Terraform data sources because that
+would copy their contents into Terraform state.
 
 The CI service-account token is in the personal-only `Personal` vault, which
 the service account cannot read. It has read access only to
@@ -92,7 +101,7 @@ After the personal 1Password account and CI service account exist:
    environment, not in the repository. The service account must see only the
    deployment vault.
 2. The Worker deploy workflow is prepared to load `CLOUDFLARE_API_TOKEN` from
-   `op://CommonRecordDeploy/cloudflare-deploy/api-token` using the official
+   `op://CommonRecordDeploy/cloudflare-worker-deploy/credential` using the official
    `1password/load-secrets-action` when that bootstrap token exists. Until then
    it uses the existing GitHub Cloudflare secret. Keep that fallback until one
    approved deployment succeeds with 1Password.

@@ -49,7 +49,7 @@ jobs:
         uses: 1password/load-secrets-action@v5
         env:
           OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
-          CLOUDFLARE_API_TOKEN: op://CommonRecordDeploy/cloudflare-deploy/api-token
+          CLOUDFLARE_API_TOKEN: op://CommonRecordDeploy/cloudflare-worker-deploy/credential
       - name: Validate deploy
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
         env:
