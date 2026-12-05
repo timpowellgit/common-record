@@ -1,6 +1,8 @@
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import type { OperatorAuth } from "./auth";
 import type { Db, StaffUser, WorkflowPreflight } from "./db";
+import { isJsonWrite, isSameOriginWrite } from "./security";
 
 type Env = { Variables: { staff: StaffUser } };
 type Dependencies = { db: Db | null; operatorAuth: OperatorAuth };
@@ -12,6 +14,19 @@ const readRoles = new Set(["researcher", "operator", "editor", "administrator"])
 const writeRoles = new Set(["operator", "administrator"]);
 const preflightBooleans = ["route", "fee", "wording", "enclosures"] as const;
 const preflightDates = ["routeConfirmedOn", "feeConfirmedOn"] as const;
+const submissionKinds = new Set(["online-portal", "email", "mail"]);
+
+function officialHttpsUrl(value: unknown): value is string {
+  if (typeof value !== "string" || value.length > 1000) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password &&
+      !url.port && /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(url.hostname) &&
+      !/^\d+(?:\.\d+)+$/.test(url.hostname) && url.hostname !== "localhost";
+  } catch {
+    return false;
+  }
+}
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -43,12 +58,19 @@ function parsePreflight(value: unknown): WorkflowPreflight | null {
 export function createRequestApi({ db, operatorAuth }: Dependencies) {
   const app = new Hono<Env>();
 
+  app.use("*", bodyLimit({
+    maxSize: 8 * 1024,
+    onError: (c) => c.json({ error: "Operator request body is too large." }, 413),
+  }));
+
   app.use("*", async (c, next) => {
     if (!db?.listOperatorRequests || !db.patchOperatorRequest) {
       return c.json({ error: "Request workflow is not configured." }, 503);
     }
     const identity = await operatorAuth.authenticate(c.req.raw);
     if (!identity) return c.json({ error: "Operator access required." }, 401);
+    if (!isSameOriginWrite(c.req.raw)) return c.json({ error: "A same-origin request is required." }, 403);
+    if (!isJsonWrite(c.req.raw)) return c.json({ error: "An application/json body is required." }, 415);
     try {
       const staff = await db.findStaffByEmail(identity.email);
       if (!staff || !readRoles.has(staff.role)) {
@@ -133,6 +155,77 @@ export function createRequestApi({ db, operatorAuth }: Dependencies) {
       return c.json({ request: result.request });
     } catch {
       return c.json({ error: "The request could not be saved." }, 503);
+    }
+  });
+
+  app.post("/campaigns/:slug/requests/:externalId/route-review", async (c) => {
+    const staff = c.get("staff");
+    if (!writeRoles.has(staff.role)) return c.json({ error: "Operator role required to review routes." }, 403);
+    if (!db?.reviewFilingRoute) return c.json({ error: "Route review is not configured." }, 503);
+    const campaignSlug = c.req.param("slug");
+    const externalId = c.req.param("externalId");
+    if (!slugPattern.test(campaignSlug) || !requestIdPattern.test(externalId)) {
+      return c.json({ error: "Unknown request." }, 404);
+    }
+    let body: unknown;
+    try { body = await c.req.json(); } catch { return c.json({ error: "Expected a JSON body." }, 400); }
+    if (!isObject(body)) return c.json({ error: "Expected a JSON object." }, 400);
+    const allowed = new Set([
+      "requestVersion", "routeVersion", "submissionKind", "destination", "instructions",
+      "applicationFeeCents", "sourceUrl", "reviewNote", "confirmedOfficialSource",
+      "confirmedFeeAndContact",
+    ]);
+    if (Object.keys(body).some((key) => !allowed.has(key))) {
+      return c.json({ error: "Unsupported route field." }, 400);
+    }
+    if (!Number.isSafeInteger(body.requestVersion) || (body.requestVersion as number) < 0 ||
+        !Number.isSafeInteger(body.routeVersion) || (body.routeVersion as number) < 1) {
+      return c.json({ error: "Current request and route versions are required." }, 400);
+    }
+    if (!submissionKinds.has(body.submissionKind as string)) {
+      return c.json({ error: "Choose a filing method." }, 400);
+    }
+    const destination = typeof body.destination === "string" ? body.destination.trim() : "";
+    if (destination.length < 5 || destination.length > 500) {
+      return c.json({ error: "A filing destination of 5 to 500 characters is required." }, 400);
+    }
+    if (body.instructions !== null && body.instructions !== undefined &&
+        (typeof body.instructions !== "string" || body.instructions.length > 2000)) {
+      return c.json({ error: "Instructions must be at most 2000 characters." }, 400);
+    }
+    if (!Number.isSafeInteger(body.applicationFeeCents) ||
+        (body.applicationFeeCents as number) < 0 || (body.applicationFeeCents as number) > 100000) {
+      return c.json({ error: "Enter an application fee from $0 to $1,000." }, 400);
+    }
+    if (!officialHttpsUrl(body.sourceUrl)) {
+      return c.json({ error: "An official HTTPS source URL is required." }, 400);
+    }
+    const reviewNote = typeof body.reviewNote === "string" ? body.reviewNote.trim() : "";
+    if (reviewNote.length < 15 || reviewNote.length > 1000 ||
+        body.confirmedOfficialSource !== true || body.confirmedFeeAndContact !== true) {
+      return c.json({ error: "Record your review and confirm the official source, fee, and contact." }, 400);
+    }
+    try {
+      const result = await db.reviewFilingRoute({
+        campaignSlug,
+        externalId,
+        expectedRequestVersion: body.requestVersion as number,
+        expectedRouteVersion: body.routeVersion as number,
+        submissionKind: body.submissionKind as "online-portal" | "email" | "mail",
+        destination,
+        instructions: typeof body.instructions === "string" ? body.instructions.trim() || null : null,
+        applicationFeeCents: body.applicationFeeCents as number,
+        sourceUrl: body.sourceUrl,
+        reviewNote,
+        actorId: staff.id,
+      });
+      if (result.status === "not-found") return c.json({ error: "Unknown request." }, 404);
+      if (result.status === "conflict") {
+        return c.json({ error: "The request or institution route changed. Reload before reviewing it." }, 409);
+      }
+      return c.json({ request: result.request });
+    } catch {
+      return c.json({ error: "The route review could not be saved." }, 503);
     }
   });
 

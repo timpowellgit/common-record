@@ -63,6 +63,8 @@ export type OperatorRequestRow = {
   filingMethod: string;
   filingDestination: string;
   filingRoute: {
+    version: number;
+    instructions: string | null;
     sourceUrl: string;
     verifiedOn: string;
     expiresOn: string;
@@ -97,6 +99,20 @@ export type OperatorRequestPatchResult =
   | { status: "not-found" }
   | { status: "conflict" };
 
+export type FilingRouteReview = {
+  campaignSlug: string;
+  externalId: string;
+  expectedRequestVersion: number;
+  expectedRouteVersion: number;
+  submissionKind: "online-portal" | "email" | "mail";
+  destination: string;
+  instructions: string | null;
+  applicationFeeCents: number;
+  sourceUrl: string;
+  reviewNote: string;
+  actorId: string;
+};
+
 export type Db = {
   health(): Promise<boolean>;
   campaignTimeline(campaignSlug: string): Promise<TimelineRow[]>;
@@ -107,6 +123,7 @@ export type Db = {
   /** Optional until the additive operator-workflow migration is applied. */
   listOperatorRequests?(campaignSlug: string): Promise<OperatorRequestRow[]>;
   patchOperatorRequest?(patch: OperatorRequestPatch): Promise<OperatorRequestPatchResult>;
+  reviewFilingRoute?(review: FilingRouteReview): Promise<OperatorRequestPatchResult>;
 };
 
 type OperatorRequestQueryRow = {
@@ -116,6 +133,8 @@ type OperatorRequestQueryRow = {
   institution: string;
   filing_method: string;
   filing_destination: string;
+  route_version: number;
+  route_instructions: string | null;
   route_source_url: string;
   route_verified_on: string;
   route_expires_on: string;
@@ -139,6 +158,8 @@ const operatorRequestsQuery = `
          i.legal_name as institution,
          fr.submission_kind::text as filing_method,
          fr.destination as filing_destination,
+         fr.version as route_version,
+         fr.instructions as route_instructions,
          fr.source_url as route_source_url,
          to_char(fr.verified_at, 'YYYY-MM-DD') as route_verified_on,
          to_char(fr.expires_at, 'YYYY-MM-DD') as route_expires_on,
@@ -168,6 +189,8 @@ const operatorRequestsQuery = `
     select jsonb_agg(jsonb_build_object(
       'id', x.id::text, 'at', x.created_at,
       'message', concat_ws('; ',
+        case when x.action = 'record_request.route_review'
+          then 'Filing route reviewed and preflight reset' end,
         case when x.detail->>'previousStatus' is distinct from x.detail->>'nextStatus'
           then 'Status changed to ' || (x.detail->>'nextStatus') end,
         case when x.detail->>'preflightChanged' = 'true'
@@ -177,9 +200,9 @@ const operatorRequestsQuery = `
       )
     ) order by x.created_at asc, x.id asc) as activity
     from (
-      select id, created_at, detail from audit_event
+      select id, created_at, action, detail from audit_event
       where entity_kind = 'record_request' and entity_id = r.id
-        and action = 'record_request.workflow_update'
+        and action in ('record_request.workflow_update', 'record_request.route_review')
       order by created_at desc, id desc limit 50
     ) x
   ) a on true
@@ -196,6 +219,8 @@ function mapOperatorRequest(row: OperatorRequestQueryRow): OperatorRequestRow {
     filingMethod: row.filing_method,
     filingDestination: row.filing_destination,
     filingRoute: {
+      version: row.route_version,
+      instructions: row.route_instructions,
       sourceUrl: row.route_source_url,
       verifiedOn: row.route_verified_on,
       expiresOn: row.route_expires_on,
@@ -376,6 +401,18 @@ async function withClient<T>(
     return await run(client);
   } finally {
     await client.end();
+  }
+}
+
+function institutionalSourceHost(source: string): string | null {
+  try {
+    const url = new URL(source);
+    if (url.protocol !== "https:" || url.username || url.password || url.port) return null;
+    const host = url.hostname.toLowerCase().replace(/^www\./, "");
+    if (!/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(host) || /^\d+(?:\.\d+)+$/.test(host)) return null;
+    return host;
+  } catch {
+    return null;
   }
 }
 
@@ -596,6 +633,136 @@ export function createDbFromConnectionString(connectionString: string): Db {
           ]);
           await client.query("commit");
           return { status: "updated", request: mapOperatorRequest(result.rows[0]) };
+        } catch (error) {
+          await client.query("rollback");
+          throw error;
+        }
+      });
+    },
+
+    reviewFilingRoute(review: FilingRouteReview) {
+      return withClient(connectionString, async (client): Promise<OperatorRequestPatchResult> => {
+        await client.query("begin");
+        try {
+          // The institution lock serializes reviews from different campaigns
+          // that share one official route.
+          const institution = await client.query<{ id: string }>(`
+            select i.id from institution i
+            join record_request r on r.institution_id = i.id
+            join campaign c on c.id = r.campaign_id
+            where c.slug = $1 and r.external_id = $2
+            for update of i
+          `, [review.campaignSlug, review.externalId]);
+          if (!institution.rows[0]) {
+            await client.query("rollback");
+            return { status: "not-found" };
+          }
+          const institutionId = institution.rows[0].id;
+          await client.query(`
+            insert into record_request_workflow (record_request_id)
+            select r.id from record_request r
+            where r.institution_id = $1::bigint and r.status in ('draft', 'approved')
+            on conflict (record_request_id) do nothing
+          `, [institutionId]);
+          const target = await client.query<{
+            id: string; status: string; version: number; filing_route_id: string;
+          }>(`
+            select r.id, r.status::text as status, w.version, r.filing_route_id
+            from record_request r
+            join campaign c on c.id = r.campaign_id
+            join record_request_workflow w on w.record_request_id = r.id
+            where c.slug = $1 and r.external_id = $2
+            for update of r, w
+          `, [review.campaignSlug, review.externalId]);
+          const request = target.rows[0];
+          if (!request) {
+            await client.query("rollback");
+            return { status: "not-found" };
+          }
+          const routeResult = await client.query<{
+            id: string; version: number; source_url: string;
+          }>(`
+            select id, version, source_url from institution_filing_route
+            where institution_id = $1::bigint and is_current
+            for update
+          `, [institutionId]);
+          const current = routeResult.rows[0];
+          if (!current || request.version !== review.expectedRequestVersion ||
+              current.version !== review.expectedRouteVersion ||
+              request.filing_route_id !== current.id ||
+              (request.status !== "draft" && request.status !== "approved")) {
+            await client.query("rollback");
+            return { status: "conflict" };
+          }
+          const officialHost = institutionalSourceHost(current.source_url);
+          const nextHost = institutionalSourceHost(review.sourceUrl);
+          if (!officialHost || !nextHost ||
+              (nextHost !== officialHost && !nextHost.endsWith(`.${officialHost}`))) {
+            await client.query("rollback");
+            return { status: "conflict" };
+          }
+          const affected = await client.query<{ id: string; status: string; version: number }>(`
+            select r.id, r.status::text as status, w.version
+            from record_request r
+            join record_request_workflow w on w.record_request_id = r.id
+            where r.institution_id = $1::bigint and r.filing_route_id = $2::bigint
+              and r.status in ('draft', 'approved')
+            order by r.id
+            for update of r, w
+          `, [institutionId, current.id]);
+          await client.query("update institution_filing_route set is_current = false where id = $1::bigint", [current.id]);
+          const inserted = await client.query<{ id: string; version: number }>(`
+            insert into institution_filing_route (
+              institution_id, version, submission_kind, destination, instructions,
+              application_fee_cents, fee_status, contact_status, source_url,
+              verified_by, verified_at, expires_at, is_current
+            ) values (
+              $1::bigint, $2::integer, $3::submission_kind, $4, $5,
+              $6::integer, 'verified', 'verified', $7,
+              $8::bigint, current_date, current_date + 30, true
+            ) returning id, version
+          `, [institutionId, current.version + 1, review.submissionKind,
+            review.destination, review.instructions, review.applicationFeeCents,
+            review.sourceUrl, review.actorId]);
+          const next = inserted.rows[0];
+          const affectedIds = affected.rows.map((row) => row.id);
+          await client.query(`
+            update record_request set filing_route_id = $2::bigint, status = 'draft'
+            where id = any($1::bigint[])
+          `, [affectedIds, next.id]);
+          await client.query(`
+            update record_request_workflow
+            set preflight = (preflight - 'routeConfirmedOn' - 'feeConfirmedOn')
+              || '{"route":false,"fee":false}'::jsonb,
+                version = version + 1, updated_at = now()
+            where record_request_id = any($1::bigint[])
+          `, [affectedIds]);
+          await client.query(`
+            insert into audit_event (actor_id, action, entity_kind, entity_id, detail)
+            values ($1::bigint, 'institution_filing_route.verify', 'institution_filing_route',
+                    $2::bigint, $3::jsonb)
+          `, [review.actorId, next.id, JSON.stringify({
+            institutionId, previousRouteId: current.id, previousVersion: current.version,
+            nextVersion: next.version, sourceUrl: review.sourceUrl,
+            applicationFeeCents: review.applicationFeeCents, reviewNote: review.reviewNote,
+            affectedRequestIds: affectedIds,
+          })]);
+          for (const row of affected.rows) {
+            await client.query(`
+              insert into audit_event (actor_id, action, entity_kind, entity_id, detail)
+              values ($1::bigint, 'record_request.route_review', 'record_request',
+                      $2::bigint, $3::jsonb)
+            `, [review.actorId, row.id, JSON.stringify({
+              previousStatus: row.status, nextStatus: "draft",
+              previousVersion: row.version, nextVersion: row.version + 1,
+              previousRouteId: current.id, nextRouteId: next.id,
+            })]);
+          }
+          const updated = await client.query<OperatorRequestQueryRow>(operatorRequestsQuery, [
+            review.campaignSlug, review.externalId,
+          ]);
+          await client.query("commit");
+          return { status: "updated", request: mapOperatorRequest(updated.rows[0]) };
         } catch (error) {
           await client.query("rollback");
           throw error;
