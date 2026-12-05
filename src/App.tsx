@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { demoNursingAgencyFilingPlan } from "./data/demo-filing-plan";
+import { editorialIdeas, type EditorialIdea, type IdeaTheme } from "./data/editorial-ideas";
 import { OperatorDashboard, OperatorGate } from "./operator";
 import { PublicTimeline } from "./public/PublicTimeline";
 import { fetchPublicCampaigns, type PublicCampaign } from "./public/api";
@@ -19,6 +20,7 @@ type Campaign = {
   dataStatus?: string;
   lead: string;
   output: string;
+  idea?: EditorialIdea;
 };
 
 const previewCampaigns: Campaign[] = [
@@ -37,37 +39,33 @@ const previewCampaigns: Campaign[] = [
     lead: "Common Record pilot",
     output: "A normalized CSV, request archive, methodology, and plain-language findings note.",
   },
-  {
-    id: "heat-plans",
-    eyebrow: "Concept campaign · Municipal",
-    title: "Which cities are ready for the next extreme heat emergency?",
-    summary:
-      "Compare heat-response plans, cooling-centre capacity, and post-event reviews across large Ontario cities.",
-    institutions: 8,
-    accent: "yellow",
-    status: "concept",
-    stage: "Concept",
-    source: "preview",
-    recordsRange: "Scope pending",
-    lead: "Exploratory concept",
-    output: "A city-by-city comparison, source documents, and reusable emergency-planning dataset.",
-  },
-  {
-    id: "school-repairs",
-    eyebrow: "Concept campaign · Toronto",
-    title: "Where are urgent school repairs still waiting?",
-    summary:
-      "Open up the project lists, condition scores, and deferred repair costs behind the headline backlog number.",
-    institutions: 4,
+];
+
+const ideaThemes: IdeaTheme[] = ["War & foreign policy", "Policing & dissent", "Climate & extraction", "Public money & housing", "Labour & work"];
+const featuredIdeaOrder = ["arms-through-us", "palestine-protest-policing-cost", "pipeline-public-risk", "housing-expiring-funds", "warehouse-quotas-safety"];
+
+function fromEditorialIdea(idea: EditorialIdea): Campaign {
+  return {
+    id: idea.id,
+    eyebrow: `${idea.theme} · ${idea.geography}`,
+    title: idea.title,
+    summary: idea.summary,
+    institutions: 0,
     accent: "blue",
     status: "concept",
-    stage: "Concept",
+    stage: "Question idea",
     source: "preview",
     recordsRange: "Scope pending",
-    lead: "Exploratory concept",
-    output: "A school-level repair dataset with project status, estimated cost, and record provenance.",
-  },
-];
+    lead: idea.institution,
+    output: idea.output,
+    idea,
+  };
+}
+
+const ideaCampaigns = [...editorialIdeas]
+  .sort((a, b) => (featuredIdeaOrder.indexOf(a.id) < 0 ? 99 : featuredIdeaOrder.indexOf(a.id)) -
+    (featuredIdeaOrder.indexOf(b.id) < 0 ? 99 : featuredIdeaOrder.indexOf(b.id)))
+  .map(fromEditorialIdea);
 
 const money = new Intl.NumberFormat("en-CA", {
   style: "currency",
@@ -125,6 +123,8 @@ function App() {
   const [amount, setAmount] = useState(5);
   const [toast, setToast] = useState("");
   const [route, setRoute] = useState(() => window.location.hash);
+  const [ideaTheme, setIdeaTheme] = useState<IdeaTheme | "All">("All");
+  const [showAllIdeas, setShowAllIdeas] = useState(false);
   const isLiveHost = ["commonrecord.ca", "www.commonrecord.ca", "common-record.common-record.workers.dev"].includes(window.location.hostname);
 
   useEffect(() => {
@@ -145,10 +145,13 @@ function App() {
 
   const campaigns = useMemo(
     () => databaseCampaigns?.length
-      ? [...databaseCampaigns.map(fromPublicCampaign), ...previewCampaigns.slice(1)]
-      : previewCampaigns,
+      ? [...databaseCampaigns.map(fromPublicCampaign), ...ideaCampaigns]
+      : [...previewCampaigns, ...ideaCampaigns],
     [databaseCampaigns],
   );
+  const matchingIdeas = ideaCampaigns.filter((campaign) => ideaTheme === "All" || campaign.idea?.theme === ideaTheme);
+  const visibleIdeas = ideaTheme === "All" && !showAllIdeas ? matchingIdeas.slice(0, 5) : matchingIdeas;
+  const visibleCampaigns = [...campaigns.filter((campaign) => campaign.status === "pilot"), ...visibleIdeas];
   const selectedId = route.startsWith("#/campaign/") ? route.slice("#/campaign/".length) : null;
   const selected = campaigns.find((campaign) => campaign.id === selectedId) ?? null;
   const active = selected ?? campaigns[0];
@@ -286,10 +289,10 @@ function App() {
         <section className="campaign-section" id="campaigns">
           <div className="section-heading">
             <div>
-              <p className="civic-label">The question desk / 01—03</p>
-              <h2>Questions worth<br />putting on record.</h2>
+              <p className="civic-label">The record desk / {editorialIdeas.length} leads</p>
+              <h2>Follow the money.<br />Open the record.</h2>
             </div>
-            <p>One researched pilot and two early ideas. Each answer should come with its sources, gaps and a dataset others can use.</p>
+            <p>One researched pilot and {editorialIdeas.length} investigations to test. Each is a question, not a finding or a filed request.</p>
           </div>
           <p className="civic-label" role="status">
             {discoveryState === "database" && `${databaseCampaigns?.length ?? 0} database campaign${databaseCampaigns?.length === 1 ? "" : "s"} · other ideas are previews`}
@@ -298,11 +301,22 @@ function App() {
             {discoveryState === "preview" && "Preview data · campaign records are not live on this host"}
             {discoveryState === "unavailable" && "Live campaign data is unavailable · showing editorial previews"}
           </p>
+          <div className="idea-filters" role="group" aria-label="Filter question ideas">
+            <button type="button" className={ideaTheme === "All" ? "active" : ""} aria-pressed={ideaTheme === "All"} onClick={() => setIdeaTheme("All")}>All ideas</button>
+            {ideaThemes.map((theme) => (
+              <button type="button" key={theme} className={ideaTheme === theme ? "active" : ""} aria-pressed={ideaTheme === theme} onClick={() => setIdeaTheme(theme)}>{theme}</button>
+            ))}
+          </div>
           <div className="campaign-grid">
-            {campaigns.map((campaign) => (
+            {visibleCampaigns.map((campaign) => (
               <CampaignCard key={campaign.id} campaign={campaign} onOpen={() => openCampaign(campaign)} />
             ))}
           </div>
+          {ideaTheme === "All" && (
+            <button className="ideas-more" type="button" onClick={() => setShowAllIdeas((value) => !value)}>
+              {showAllIdeas ? "Show fewer ideas" : `Browse all ${editorialIdeas.length} ideas`} <ArrowIcon />
+            </button>
+          )}
         </section>
 
         <section className="process-section" id="how-it-works">
@@ -346,8 +360,10 @@ function App() {
               <div><strong>{active.status === "concept" ? "Concept" : "Pilot"}</strong><span>{active.stage}</span></div>
             </div>
             <p className="prototype-note">{active.source === "database" ? "Campaign details are from the public database." : "Editorial preview; these details are not a live campaign record."}{active.dataStatus === "demo-only" ? " The underlying request data is still demonstration material." : ""}</p>
-            <div className="detail-block"><span>Campaign lead</span><p>{active.lead}</p></div>
-            <div className="detail-block"><span>What becomes public</span><p>{active.output}</p></div>
+            <div className="detail-block"><span>{active.idea ? "Potential record holder" : "Campaign lead"}</span><p>{active.lead}</p></div>
+            {active.idea && <div className="detail-block"><span>Records to seek</span><p>{active.idea.records}</p></div>}
+            <div className="detail-block"><span>{active.idea ? "Possible public output" : "What becomes public"}</span><p>{active.output}</p></div>
+            {active.idea && <p className="prototype-note">The <a href={active.idea.sourceUrl} target="_blank" rel="noopener noreferrer">{active.idea.sourceLabel} ↗</a> establishes the program context. It does not confirm these records exist or are releasable.</p>}
             {active.id === "agency-nursing-2022-26-pilot" ? (
               <>
                 <div className="filing-preview">
@@ -361,8 +377,10 @@ function App() {
                 <div><span className="mini-label">Concept only</span><strong>This campaign has not been researched or prepared for filing.</strong></div>
               </div>
             )}
-            <button className="button primary wide" type="button" onClick={() => setShowContribution(true)}>Preview a contribution</button>
-            <p className="prototype-note">Prototype only—no payment will be collected.</p>
+            {active.status === "pilot" && <>
+              <button className="button primary wide" type="button" onClick={() => setShowContribution(true)}>Preview a contribution</button>
+              <p className="prototype-note">Prototype only—no payment will be collected.</p>
+            </>}
           </article>
         </div>
       )}
