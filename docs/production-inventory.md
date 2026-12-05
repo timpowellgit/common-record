@@ -74,6 +74,9 @@ deployment is the database-backed one.
   automatically on push to `main` and end with a production smoke test. A
   reviewer requirement was removed after one unapproved run blocked the
   environment queue and left the domain two months stale.
+- **Branch protection:** `main` requires a pull request and an up-to-date
+  passing `check` CI job, enforced for administrators. Force pushes and branch
+  deletion are blocked. No separate reviewer approval is required.
 - **Workflows:** `ci.yml` (check/test/build), `deploy-pages.yml` (static
   prototype), `deploy-api.yml` (deploys the Worker on push to `main`)
 

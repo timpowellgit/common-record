@@ -1,9 +1,9 @@
 # Common Record security baseline
 
 This is a review checklist for code and production, not a certification. The
-controls in this document are code-ready on the security branch; they do not
-describe a completed production penetration test or a completed credential
-rotation.
+current controls are in `main`; the limited database role below remains a
+prepared migration. This document does not describe a completed production
+penetration test, credential rotation, or database recovery drill.
 
 ## Current controls
 
@@ -23,8 +23,15 @@ rotation.
   defensive headers to API responses. The CSP permits Google Fonts CSS and
   font files; no third-party scripts are allowed.
 - CI audits all npm dependencies on every pull request. Dependabot checks npm
-  and GitHub Actions dependencies weekly. On 2026-12-04 the lockfile audit
+  and GitHub Actions dependencies weekly; vulnerability alerts and automatic
+  security update pull requests are enabled. On 2026-12-04 the lockfile audit
   had zero reported vulnerabilities after compatible updates.
+- `main` requires a pull request and a current passing CI check, including
+  for administrators. Force pushes and deletion are blocked. This does not
+  provide an independent human review: the required approval count is zero.
+- The limited Worker database role is prepared in migration `0003` and tested
+  against disposable PostgreSQL in CI. It is not active in production until
+  the credential and Hyperdrive cutover is completed.
 
 ## Required before a live operational launch
 
@@ -34,6 +41,8 @@ rotation.
   unauthorized, expired and cross-origin requests against production.
 - Apply the operator migration only after a recoverable backup and no-change
   verification; run the isolated restore drill.
+- Replace the production Worker's owner connection with the limited role after
+  the isolated and production checks in `docs/db-runtime-least-privilege.md`.
 - Recheck the five filing routes and fees against their official sources.
 - Before enabling public forms, uploads or payments: add abuse controls,
   consent and retention handling, file quarantine and malware scanning,
