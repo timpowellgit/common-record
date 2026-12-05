@@ -70,10 +70,12 @@ deployment is the database-backed one.
 
 - **Repo:** `timpowellgit/common-record`
 - **Secrets:** `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`
-- **Environment:** `production`, required reviewer `timpowellgit`
+- **Environment:** `production`, no required reviewers. Deploys run
+  automatically on push to `main` and end with a production smoke test. A
+  reviewer requirement was removed after one unapproved run blocked the
+  environment queue and left the domain two months stale.
 - **Workflows:** `ci.yml` (check/test/build), `deploy-pages.yml` (static
-  prototype), `deploy-api.yml` (deploys the Worker on push to `main`, gated by
-  the `production` environment)
+  prototype), `deploy-api.yml` (deploys the Worker on push to `main`)
 
 ## Where secrets live (never in git)
 

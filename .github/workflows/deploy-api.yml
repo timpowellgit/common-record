@@ -1,8 +1,10 @@
 name: Deploy API to Cloudflare Workers
 
-# Deploys on merge to main, but the "production" environment requires a
-# reviewer, so nothing publishes until it is approved. Manual runs default to
-# a dry run.
+# Deploys on merge to main and verifies the live site afterwards. Manual runs
+# default to a dry run. The "production" environment records each deployment
+# but no longer requires a reviewer: a single unapproved run used to sit in the
+# approval queue and silently block every later deploy. The smoke test makes a
+# broken publish fail the workflow instead of leaving the domain stale.
 on:
   push:
     branches: [main]
@@ -60,3 +62,21 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ steps.deploy_secrets.outputs.CLOUDFLARE_API_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
         run: npx wrangler deploy
+      - name: Smoke test production
+        if: ${{ github.event_name == 'push' || !inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          health=""
+          for attempt in $(seq 1 12); do
+            health=$(curl -fsS -m 10 https://commonrecord.ca/api/health || true)
+            if echo "$health" | grep -q '"database":"up"'; then
+              echo "$health"
+              break
+            fi
+            echo "attempt ${attempt}: ${health:-no response}"
+            sleep 10
+          done
+          echo "$health" | grep -q '"database":"up"'
+          curl -fsS -m 10 https://commonrecord.ca/api/campaigns > /dev/null
+          curl -fsS -m 10 https://commonrecord.ca/api/campaigns/agency-nursing-2022-26-pilot/timeline > /dev/null
+          echo "Production smoke test passed."

@@ -184,11 +184,14 @@ npx wrangler domains add api.example.com
   request and push to `main`. It uses no credentials.
 - `.github/workflows/deploy-pages.yml` still deploys the static prototype to
   Pages on pushes to `main`.
-- `.github/workflows/deploy-api.yml` deploys the Worker on push to `main`,
-  gated by the `production` environment, which requires a reviewer — nothing
-  publishes until someone approves the run. Manual runs (`workflow_dispatch`)
-  default to a dry run. It needs repository secrets `CLOUDFLARE_API_TOKEN` and
-  `CLOUDFLARE_ACCOUNT_ID`; without them the run fails after approval.
+- `.github/workflows/deploy-api.yml` deploys the Worker on push to `main`.
+  The `production` environment records each deployment but has no required
+  reviewers: an unapproved run used to sit in the approval queue and silently
+  block every later deploy. Each publish now runs without a browser step and
+  then smoke-tests `/api/health`, `/api/campaigns` and the pilot timeline, so a
+  broken deploy fails the workflow instead of leaving the domain stale. Manual
+  runs (`workflow_dispatch`) default to a dry run. It needs repository secrets
+  `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
 
 ## 7. Operator API and access
 
