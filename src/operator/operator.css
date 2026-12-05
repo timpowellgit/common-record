@@ -320,6 +320,55 @@
   line-height: 1.5;
 }
 
+.operator-route-review-form {
+  display: grid;
+  gap: 14px;
+  max-width: 720px;
+}
+
+.operator-route-review-form .operator-fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.operator-route-review-form > label {
+  display: grid;
+  gap: 6px;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.operator-route-review-form > label:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: baseline;
+  font-weight: 400;
+}
+
+.operator-route-review-form input:not([type="checkbox"]),
+.operator-route-review-form textarea {
+  width: 100%;
+  padding: 10px;
+}
+
+.operator-route-review-form textarea {
+  min-height: 72px;
+  resize: vertical;
+}
+
+.operator-route-review-form button {
+  justify-self: start;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--operator-ink);
+  color: #fff;
+  cursor: pointer;
+}
+
+.operator-route-review-form button:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
 .operator-preflight label {
   display: grid;
   grid-template-columns: auto 1fr;

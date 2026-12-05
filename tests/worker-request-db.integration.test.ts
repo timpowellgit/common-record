@@ -11,6 +11,9 @@ describe.skipIf(!connectionString)("operator workflow against migrated PostgreSQ
     const requests = await db.listOperatorRequests!(campaignSlug);
     expect(requests).toHaveLength(5);
     expect(requests.every((request) => request.status === "draft" && request.version === 0)).toBe(true);
+    expect(requests.every((request) => request.filingRoute.sourceUrl.startsWith("https://"))).toBe(true);
+    expect(requests.every((request) => request.filingRoute.verifiedOn === "2026-10-05")).toBe(true);
+    expect(requests.every((request) => request.filingRoute.expiresOn === "2026-11-04")).toBe(true);
 
     const first = requests[0];
     const staff = await db.findStaffByEmail("tim@commonrecord.example");
@@ -28,6 +31,7 @@ describe.skipIf(!connectionString)("operator workflow against migrated PostgreSQ
     expect(updated.request.version).toBe(1);
     expect(updated.request.operatorNotes).toBe("Route checked during integration test.");
     expect(updated.request.activity).toHaveLength(1);
+    expect(updated.request.filingRoute).toEqual(first.filingRoute);
 
     const stale = await db.patchOperatorRequest!({
       campaignSlug,

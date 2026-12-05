@@ -19,6 +19,8 @@ const anonymous: OperatorAuth = { authenticate: async () => null };
 function makeDb(overrides: Partial<Db> = {}): Db {
   return {
     health: async () => true,
+    listPublicCampaigns: async () => [],
+    publicCampaign: async () => null,
     campaignTimeline: async () => [],
     findStaffByEmail: async () => operator,
     createRequestEvent: async () => ({ id: "42", occurredOn: "2026-10-06" }),
@@ -35,7 +37,7 @@ function post(
   const app = createApp({ db, operatorAuth });
   return app.request(`/api/operator/campaigns/${slug}/events`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", origin: "http://localhost" },
     body: JSON.stringify(body),
   });
 }
@@ -60,6 +62,16 @@ describe("operator API", () => {
       institution: "University Health Network",
       filingMethod: "mail",
       filingDestination: "Toronto",
+      filingRoute: {
+        version: 1,
+        instructions: null,
+        sourceUrl: "https://example.invalid/foi",
+        verifiedOn: "2026-10-06",
+        expiresOn: "2026-11-05",
+        isCurrent: true,
+        feeStatus: "verified",
+        contactStatus: "verified",
+      },
       status: "draft",
       applicationFeeCents: 500,
       quotedFeeCents: null,
@@ -82,7 +94,7 @@ describe("operator API", () => {
     expect((await get(path, db, anonymous)).status).toBe(401);
     const patched = await createApp({ db, operatorAuth: signedIn }).request(`${path}/${encodeURIComponent(request.id)}`, {
       method: "PATCH",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", origin: "http://localhost" },
       body: JSON.stringify({ version: 0, note: "Reviewed" }),
     });
     expect(patched.status).toBe(200);

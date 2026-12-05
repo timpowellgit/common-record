@@ -26,6 +26,16 @@ const request: OperatorRequestRow = {
   institution: "University Health Network",
   filingMethod: "email",
   filingDestination: "foi@example.invalid",
+  filingRoute: {
+    version: 1,
+    instructions: null,
+    sourceUrl: "https://example.invalid/foi",
+    verifiedOn: "2026-10-06",
+    expiresOn: "2026-11-05",
+    isCurrent: true,
+    feeStatus: "verified",
+    contactStatus: "verified",
+  },
   status: "draft",
   applicationFeeCents: 500,
   quotedFeeCents: null,
@@ -41,6 +51,8 @@ const request: OperatorRequestRow = {
 function makeDb(overrides: Partial<Db> = {}): Db {
   return {
     health: async () => true,
+    listPublicCampaigns: async () => [],
+    publicCampaign: async () => null,
     campaignTimeline: async () => [],
     findStaffByEmail: async () => staff,
     createRequestEvent: async () => null,
@@ -55,7 +67,7 @@ function patch(db: Db, body: unknown, auth = authenticated) {
   const app = createRequestApi({ db, operatorAuth: auth });
   return app.request(`${path}/${encodeURIComponent(request.id)}`, {
     method: "PATCH",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", origin: "http://localhost" },
     body: JSON.stringify(body),
   });
 }
@@ -120,5 +132,25 @@ describe("request workflow API", () => {
       status: "approved",
     });
     expect(response.status).toBe(409);
+  });
+
+  it("rejects cross-origin, form-encoded, and oversized direct writes", async () => {
+    const patchOperatorRequest = vi.fn(async (_patch: OperatorRequestPatch) => ({
+      status: "updated" as const,
+      request: { ...request, version: 1 },
+    }));
+    const app = createRequestApi({ db: makeDb({ patchOperatorRequest }), operatorAuth: authenticated });
+    const url = `${path}/${encodeURIComponent(request.id)}`;
+    const body = JSON.stringify({ version: 0, note: "Reviewed" });
+    expect((await app.request(url, {
+      method: "PATCH", headers: { origin: "https://attacker.example", "content-type": "application/json" }, body,
+    })).status).toBe(403);
+    expect((await app.request(url, {
+      method: "PATCH", headers: { origin: "http://localhost", "content-type": "text/plain" }, body,
+    })).status).toBe(415);
+    expect((await app.request(url, {
+      method: "PATCH", headers: { origin: "http://localhost", "content-type": "application/json" }, body: "x".repeat(9 * 1024),
+    })).status).toBe(413);
+    expect(patchOperatorRequest).not.toHaveBeenCalled();
   });
 });

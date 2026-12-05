@@ -1,8 +1,11 @@
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { secureHeaders } from "hono/secure-headers";
 import { publicTimelineEventTypes } from "../src/domain/timeline";
 import type { OperatorAuth, OperatorIdentity } from "./auth";
 import type { Db, StaffUser } from "./db";
 import { createRequestApi } from "./request-api";
+import { isJsonWrite, isSameOriginWrite } from "./security";
 
 export type AppDeps = {
   db: Db | null;
@@ -28,6 +31,8 @@ function isRealDate(value: string): boolean {
 export function createApp({ db, operatorAuth }: AppDeps) {
   const app = new Hono<AppEnv>();
 
+  app.use("/api/*", secureHeaders());
+
   app.get("/api/health", async (c) => {
     if (!db) {
       return c.json({ ok: true, service: "common-record-api", database: "not-configured" });
@@ -38,6 +43,27 @@ export function createApp({ db, operatorAuth }: AppDeps) {
       service: "common-record-api",
       database: up ? "up" : "down",
     });
+  });
+
+  app.get("/api/campaigns", async (c) => {
+    if (!db) return c.json({ error: "Database is not configured." }, 503);
+    try {
+      return c.json({ campaigns: await db.listPublicCampaigns() });
+    } catch {
+      return c.json({ error: "Campaigns are temporarily unavailable." }, 503);
+    }
+  });
+
+  app.get("/api/campaigns/:slug", async (c) => {
+    const slug = c.req.param("slug");
+    if (!slugPattern.test(slug)) return c.json({ error: "Unknown campaign." }, 404);
+    if (!db) return c.json({ error: "Database is not configured." }, 503);
+    try {
+      const campaign = await db.publicCampaign(slug);
+      return campaign ? c.json({ campaign }) : c.json({ error: "Unknown campaign." }, 404);
+    } catch {
+      return c.json({ error: "The campaign is temporarily unavailable." }, 503);
+    }
   });
 
   app.get("/api/campaigns/:slug/timeline", async (c) => {
@@ -58,6 +84,11 @@ export function createApp({ db, operatorAuth }: AppDeps) {
 
   const operator = new Hono<AppEnv>();
 
+  operator.use("*", bodyLimit({
+    maxSize: 8 * 1024,
+    onError: (c) => c.json({ error: "Operator request body is too large." }, 413),
+  }));
+
   operator.use("*", async (c, next) => {
     c.header("Cache-Control", "no-store");
     if (!db) {
@@ -66,6 +97,12 @@ export function createApp({ db, operatorAuth }: AppDeps) {
     const identity = await operatorAuth.authenticate(c.req.raw);
     if (!identity) {
       return c.json({ error: "Operator access required." }, 401);
+    }
+    if (!isSameOriginWrite(c.req.raw)) {
+      return c.json({ error: "A same-origin request is required." }, 403);
+    }
+    if (!isJsonWrite(c.req.raw)) {
+      return c.json({ error: "An application/json body is required." }, 415);
     }
     let staff: StaffUser | null;
     try {

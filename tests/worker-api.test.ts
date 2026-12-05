@@ -1,7 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { createApp } from "../worker/app";
 import { createDisabledAuth } from "../worker/auth";
-import type { Db, TimelineRow } from "../worker/db";
+import type { Db, PublicCampaignRow, TimelineRow } from "../worker/db";
+
+const campaign: PublicCampaignRow = {
+  slug: "agency-nursing-2022-26-pilot",
+  title: "Ontario hospital private nursing agency spending, 2022-26",
+  question: "How much did five major Ontario hospital systems spend?",
+  status: "researched",
+  legislation: "FIPPA",
+  recordsStart: "2022-04-01",
+  recordsEnd: "2026-03-31",
+  outputDescription: "A public dataset with source records.",
+  dataStatus: "demo-only",
+  institutionCount: 5,
+  places: [{ code: "on", name: "Ontario" }],
+};
 
 function timelineRow(overrides: Partial<TimelineRow> = {}): TimelineRow {
   return {
@@ -21,6 +35,8 @@ function timelineRow(overrides: Partial<TimelineRow> = {}): TimelineRow {
 function makeDb(overrides: Partial<Db> = {}): Db {
   return {
     health: async () => true,
+    listPublicCampaigns: async () => [campaign],
+    publicCampaign: async (slug) => slug === campaign.slug ? campaign : null,
     campaignTimeline: async () => [
       timelineRow(),
       timelineRow({ id: "13", type: "routes-verified", occurredOn: "2026-10-06" }),
@@ -80,6 +96,24 @@ describe("createApp", () => {
       approvedBy: "Tim Powell",
       approvedAt: "2026-10-05T16:00:00.000Z",
     });
+  });
+
+  it("returns only the public campaign projection for discovery and detail", async () => {
+    const app = makeApp(makeDb());
+    const list = await app.request("/api/campaigns");
+    expect(list.status).toBe(200);
+    expect(await list.json()).toEqual({ campaigns: [campaign] });
+    const detail = await app.request(`/api/campaigns/${campaign.slug}`);
+    expect(detail.status).toBe(200);
+    expect(await detail.json()).toEqual({ campaign });
+    expect((await app.request("/api/campaigns/unknown")).status).toBe(404);
+  });
+
+  it("fails closed when campaign discovery cannot reach the database", async () => {
+    expect((await makeApp(null).request("/api/campaigns")).status).toBe(503);
+    const broken = makeApp(makeDb({ listPublicCampaigns: async () => { throw new Error("down"); } }));
+    expect((await broken.request("/api/campaigns")).status).toBe(503);
+    expect((await broken.request("/api/campaigns/Bad_Slug")).status).toBe(404);
   });
 
   it("returns 503 for the timeline when no database is configured", async () => {

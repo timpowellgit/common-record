@@ -16,6 +16,19 @@ export type RequestWrite = {
   note?: string;
 };
 
+export type FilingRouteReviewWrite = {
+  requestVersion: number;
+  routeVersion: number;
+  submissionKind: "online-portal" | "email" | "mail";
+  destination: string;
+  instructions: string | null;
+  applicationFeeCents: number;
+  sourceUrl: string;
+  reviewNote: string;
+  confirmedOfficialSource: true;
+  confirmedFeeAndContact: true;
+};
+
 export type RequestApiResult<T> =
   | { status: "ok"; value: T }
   | { status: "conflict"; message: string }
@@ -73,5 +86,32 @@ export async function patchOperatorRequest(
     return { status: "ok", value: fromServer(body.request) };
   } catch {
     return { status: "error", message: "The edit could not reach the server. Nothing was saved." };
+  }
+}
+
+export async function reviewFilingRoute(
+  campaignId: string,
+  requestId: string,
+  write: FilingRouteReviewWrite,
+): Promise<RequestApiResult<OperatorRequest>> {
+  try {
+    const response = await fetch(
+      `/api/operator/campaigns/${encodeURIComponent(campaignId)}/requests/${encodeURIComponent(requestId)}/route-review`,
+      {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(write),
+      },
+    );
+    if (response.status === 409) {
+      return { status: "conflict", message: "This request or route changed elsewhere. Reload before reviewing it." };
+    }
+    if (!response.ok) return { status: "error", message: await errorMessage(response) };
+    const body = (await response.json()) as { request?: ServerRequest };
+    if (!body.request) return { status: "error", message: "The server did not confirm the route review." };
+    return { status: "ok", value: fromServer(body.request) };
+  } catch {
+    return { status: "error", message: "The route review could not reach the server. Nothing was saved." };
   }
 }
