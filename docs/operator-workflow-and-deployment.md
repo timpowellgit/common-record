@@ -80,7 +80,9 @@ runs the focused integration tests, and removes the container afterward.
 2. Provision the real Access email as a staff account with the least
    appropriate role. Do not change Access policy or production staff records
    implicitly as part of a code deploy.
-3. Deploy the reviewed code through the protected production environment.
+3. Merge the reviewed code to `main`. The deploy workflow publishes it
+   automatically and runs a production smoke test; no browser approval is
+   required.
    Verify one authorized session, missing/expired Access, an unknown staff
    identity, a private-field rejection, a version conflict, and a confirmed
    note/checklist edit visible in another browser.
