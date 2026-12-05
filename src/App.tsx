@@ -291,8 +291,8 @@ function App() {
           <button className="text-button" type="button" onClick={() => setShowProposal(true)}>
             Propose a question ↗
           </button>
-          <button className="header-pledge" type="button" onClick={() => openPledge(campaigns[0])} aria-label="Preview a pledge; no payment taken">
-            <span><strong>Preview a pledge</strong><small>From 1¢ · no payment</small></span>
+          <button className="header-pledge" type="button" onClick={() => openPledge(campaigns[0])} aria-label="Preview a 50 cent pledge; no payment taken">
+            <span><strong>Pledge 50¢</strong><small>Preview only · no payment</small></span>
             <ArrowIcon />
           </button>
         </nav>
