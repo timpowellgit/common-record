@@ -3,6 +3,8 @@
 // Never prints connection strings or private row contents.
 import pg from 'pg';
 
+// This local operator-selected URL is the recovery target, not an authorization
+// decision made from a website request. The transaction below is read-only.
 const connectionString = process.env.RECOVERY_DATABASE_URL;
 if (!connectionString) {
   console.error('Set RECOVERY_DATABASE_URL to the isolated restore target; no database was contacted.');
