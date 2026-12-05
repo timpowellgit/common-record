@@ -42,6 +42,38 @@ still outstanding.
 
 ## Activation sequence and exit gate
 
+### Read-only readiness report
+
+Set `OPERATOR_ACCESS_EMAIL` to the exact email asserted by Cloudflare Access.
+Supply the database connection through `OPERATOR_DATABASE_URL` or the standard
+`PGHOST`, `PGDATABASE`, `PGUSER`, and `PGPASSWORD` environment variables from
+your secret manager. Do not put a connection string on the command line or in
+this repository. Then run:
+
+```bash
+node scripts/check-operator-activation-readiness.mjs
+```
+
+The checker opens a read-only transaction and reports only schema presence,
+workflow row coverage, the expected staff account's role and recorded 2FA flag,
+the five pilot request count, and which public request IDs have stale or
+unverified filing routes. It does not select requester details or note text,
+print the email or connection string, apply a migration, or change staff/route
+records. Exit `0` means the database checks passed, `1` means blocked or a
+database check failed, and `2` means required configuration is missing.
+
+The schema check proves the expected shape of migration `0001`, not its exact
+provenance: there is no migration ledger yet. The recorded 2FA flag does not
+prove a live Cloudflare Access MFA policy or a successful staff session. Keep
+the backup, authorized/unauthorized session tests, cross-browser edit test,
+and isolated restore drill below as separate manual gates.
+
+To repeat the check against a disposable local PostgreSQL 15 database before
+any live activation, install dependencies and run
+`scripts/test-operator-activation-readiness.sh`. It starts its own loopback-only
+container, asserts that the unmigrated seed fails, applies `0001` only there,
+runs the focused integration tests, and removes the container afterward.
+
 1. Review the additive migration and make a recoverable production backup or
    approved restore point. Apply it through an approved, logged change, then
    verify the five requests and existing public timeline are unchanged.
