@@ -144,6 +144,12 @@ footer a { border-bottom: 1px solid currentColor; }
 .civic-site .brand { font-size: 21px; font-weight: 600; letter-spacing: -.06em; }
 .civic-site .site-header nav { font-size: 12px; font-weight: 400; gap: 26px; }
 .civic-site .text-button { border-color: #f5f0e6; }
+.civic-site .header-pledge { display: inline-flex; align-items: center; justify-content: space-between; gap: 22px; min-height: 52px; padding: 8px 14px; border: 1px solid #f4bd3b; border-radius: 0; background: #f4bd3b; color: #171717; text-align: left; cursor: pointer; }
+.civic-site .header-pledge strong, .civic-site .header-pledge small { display: block; }
+.civic-site .header-pledge strong { font-size: 13px; font-weight: 700; }
+.civic-site .header-pledge small { margin-top: 3px; font: 9px "DM Mono", monospace; letter-spacing: .02em; }
+.civic-site .header-pledge > span:last-child { font-size: 18px; }
+.civic-site .header-pledge:hover { background: #fbd169; border-color: #fbd169; }
 .civic-site .civic-label { margin: 0; color: #f4bd3b; font: 10px "DM Mono", monospace; text-transform: uppercase; letter-spacing: .08em; }
 .civic-site .civic-cover { min-height: 710px; display: grid; grid-template-columns: 1.2fr .8fr; }
 .civic-site .civic-cover-lead, .civic-site .civic-cover-feature { padding: 52px clamp(22px, 4vw, 66px); }
@@ -231,6 +237,7 @@ footer a { border-bottom: 1px solid currentColor; }
 }
 @media (max-width: 700px) {
   .civic-site .site-header { align-items: flex-start; flex-wrap: wrap; gap: 18px; }.civic-site .site-header nav { width: 100%; justify-content: flex-start; flex-wrap: wrap; gap: 12px 22px; }.civic-site .site-header nav a { display: block; }
+  .civic-site .header-pledge { order: -1; width: 100%; }
   .civic-site .civic-cover { display: block; }.civic-site .civic-cover-lead, .civic-site .civic-cover-feature { padding: 36px 22px; }.civic-site .civic-cover-lead { border-right: 0; border-bottom: 1px solid #555; }.civic-site .civic-cover-lead h1 { margin: 40px 0 30px; font-size: clamp(55px, 11vw, 76px); }.civic-site .civic-cover-feature { min-height: 340px; }
   .civic-site .civic-cover-notes { grid-template-columns: 1fr; }.civic-site .civic-cover-notes > div { min-height: 85px; padding: 20px 22px; align-items: center; }.civic-site .civic-cover-notes > div:not(:last-child) { border-right: 0; border-bottom: 1px solid #555; }
   .civic-site .campaign-section { padding-block: 80px; }.civic-site .section-heading { display: block; }.civic-site .section-heading h2 { margin-bottom: 25px; }.civic-site .campaign-card { display: grid; grid-template-columns: 1fr auto; gap: 18px; }.civic-site .campaign-card h3, .civic-site .campaign-card > p { grid-column: 1/-1; }.civic-site .card-topline { flex-direction: row; grid-column: 1/-1; }.civic-site .card-foot { grid-column: 1/-1; }
