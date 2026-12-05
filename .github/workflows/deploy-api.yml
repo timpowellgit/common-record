@@ -48,7 +48,7 @@ jobs:
       - name: Load deploy token from 1Password
         if: ${{ env.USE_1PASSWORD == 'true' }}
         id: deploy_secrets
-        uses: 1password/load-secrets-action@v5
+        uses: 1password/load-secrets-action@55bb48c218ea7595f76ba4566718d9d09d9ab9c8 # v5
         env:
           OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
           CLOUDFLARE_API_TOKEN: op://CommonRecordDeploy/cloudflare-worker-deploy/credential
