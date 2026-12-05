@@ -63,6 +63,8 @@ describe("operator API", () => {
       filingMethod: "mail",
       filingDestination: "Toronto",
       filingRoute: {
+        version: 1,
+        instructions: null,
         sourceUrl: "https://example.invalid/foi",
         verifiedOn: "2026-10-06",
         expiresOn: "2026-11-05",

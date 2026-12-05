@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { allowLocalPrototypeFallback } from "../public/operator-api";
-import { listOperatorRequests, patchOperatorRequest } from "./request-api";
+import { listOperatorRequests, patchOperatorRequest, reviewFilingRoute, type FilingRouteReviewWrite } from "./request-api";
 import type { OperatorRequest, OperatorRequestPatch } from "./types";
 
 const defaultStorageKey = "common-record.operator-requests.v1";
@@ -129,9 +129,37 @@ export function useOperatorRequests(
     [isDemo, reloadRequests, requests],
   );
 
+  const reviewRoute = useCallback(async (id: string, write: Omit<FilingRouteReviewWrite, "requestVersion" | "routeVersion">): Promise<boolean> => {
+    if (isDemo || pendingRef.current) return false;
+    const current = requests.find((request) => request.id === id);
+    if (!current || current.version === undefined || !current.filingRoute) {
+      setError("Reload the current request and route before reviewing it.");
+      return false;
+    }
+    pendingRef.current = true;
+    setPendingId(id);
+    const result = await reviewFilingRoute(current.campaignId, id, {
+      ...write,
+      requestVersion: current.version,
+      routeVersion: current.filingRoute.version,
+    });
+    pendingRef.current = false;
+    setPendingId(null);
+    if (result.status === "ok") {
+      await reloadRequests();
+      return true;
+    }
+    setError(result.message);
+    if (result.status === "conflict") {
+      await reloadRequests();
+      setError(result.message);
+    }
+    return false;
+  }, [isDemo, reloadRequests, requests]);
+
   const resetRequests = useCallback(() => {
     if (isDemo) setRequests(cloneRequests(initialRequests));
   }, [initialRequests, isDemo]);
 
-  return { requests, updateRequest, resetRequests, reloadRequests, mode, error, pendingId };
+  return { requests, updateRequest, reviewRoute, resetRequests, reloadRequests, mode, error, pendingId };
 }
