@@ -26,9 +26,13 @@ penetration test, credential rotation, or database recovery drill.
   and GitHub Actions dependencies weekly; vulnerability alerts and automatic
   security update pull requests are enabled. On 2026-12-04 the lockfile audit
   had zero reported vulnerabilities after compatible updates.
-- `main` requires a pull request and a current passing CI check, including
-  for administrators. Force pushes and deletion are blocked. This does not
-  provide an independent human review: the required approval count is zero.
+- GitHub CodeQL scans JavaScript/TypeScript and Actions workflows with the
+  extended query suite and remote-plus-local threat model. Both scans run on
+  pull requests and are required before merging to `main`.
+- `main` requires a pull request and current passing CI and CodeQL checks,
+  including for administrators. Force pushes and deletion are blocked. This
+  does not provide an independent human review: the required approval count
+  is zero.
 - The limited Worker database role is prepared in migration `0003` and tested
   against disposable PostgreSQL in CI. It is not active in production until
   the credential and Hyperdrive cutover is completed.
