@@ -74,9 +74,15 @@ deployment is the database-backed one.
   automatically on push to `main` and end with a production smoke test. A
   reviewer requirement was removed after one unapproved run blocked the
   environment queue and left the domain two months stale.
-- **Branch protection:** `main` requires a pull request and an up-to-date
-  passing `check` CI job, enforced for administrators. Force pushes and branch
-  deletion are blocked. No separate reviewer approval is required.
+- **Branch protection (verified 2026-12-05):** `main` requires a pull request
+  and up-to-date passing `check`, `Analyze (actions)`, and
+  `Analyze (javascript-typescript)` checks, enforced for administrators. Force
+  pushes and branch deletion are blocked. No separate reviewer approval is
+  required.
+- **Code scanning (verified 2026-12-05):** GitHub CodeQL default setup scans
+  Actions and JavaScript/TypeScript with extended queries and a
+  remote-plus-local threat model. GitHub vulnerability alerts, Dependabot
+  security updates, secret scanning, and secret push protection are enabled.
 - **Workflows:** `ci.yml` (check/test/build), `deploy-pages.yml` (static
   prototype), `deploy-api.yml` (deploys the Worker on push to `main`)
 
