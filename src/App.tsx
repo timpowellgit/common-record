@@ -72,6 +72,14 @@ const money = new Intl.NumberFormat("en-CA", {
   currency: "CAD",
   maximumFractionDigits: 0,
 });
+const pledgeMoney = new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD" });
+const pledgeAmounts = [
+  { cents: 1, label: "1¢" },
+  { cents: 10, label: "10¢" },
+  { cents: 50, label: "50¢" },
+  { cents: 100, label: "$1" },
+  { cents: 500, label: "$5" },
+] as const;
 
 function ArrowIcon() {
   return <span aria-hidden="true">↗</span>;
@@ -95,7 +103,7 @@ function fromPublicCampaign(record: PublicCampaign): Campaign {
   };
 }
 
-function CampaignCard({ campaign, onOpen }: { campaign: Campaign; onOpen: () => void }) {
+function CampaignCard({ campaign, onOpen, onPledge }: { campaign: Campaign; onOpen: () => void; onPledge: () => void }) {
   return (
     <article className={`campaign-card ${campaign.accent}`}>
       <div className="card-topline">
@@ -105,7 +113,7 @@ function CampaignCard({ campaign, onOpen }: { campaign: Campaign; onOpen: () => 
       <h3>{campaign.title}</h3>
       <p>{campaign.summary}</p>
       <div className="card-foot">
-        <span>{campaign.status === "pilot" ? `${campaign.institutions} planned requests · ${campaign.source === "database" ? "database record" : "preview"}` : "Early concept · scope not confirmed"}</span>
+        <button className="card-pledge" type="button" onClick={onPledge} aria-label={`Preview a pledge for ${campaign.title}`}>Preview pledge</button>
         <button type="button" onClick={onOpen} aria-label={`View ${campaign.title}`}>
           <ArrowIcon />
         </button>
@@ -118,9 +126,10 @@ function App() {
   const [databaseCampaigns, setDatabaseCampaigns] = useState<PublicCampaign[] | null>(null);
   const [discoveryState, setDiscoveryState] = useState<"loading" | "database" | "empty" | "preview" | "unavailable">("loading");
   const [showProposal, setShowProposal] = useState(false);
-  const [showContribution, setShowContribution] = useState(false);
+  const [pledgeCampaignId, setPledgeCampaignId] = useState<string | null>(null);
   const [showFilingPlan, setShowFilingPlan] = useState(false);
-  const [amount, setAmount] = useState(5);
+  const [amountCents, setAmountCents] = useState(50);
+  const [customCents, setCustomCents] = useState("");
   const [toast, setToast] = useState("");
   const [route, setRoute] = useState(() => window.location.hash);
   const [ideaTheme, setIdeaTheme] = useState<IdeaTheme | "All">("All");
@@ -155,6 +164,9 @@ function App() {
   const selectedId = route.startsWith("#/campaign/") ? route.slice("#/campaign/".length) : null;
   const selected = campaigns.find((campaign) => campaign.id === selectedId) ?? null;
   const active = selected ?? campaigns[0];
+  const showContribution = pledgeCampaignId !== null;
+  const pledgeCampaign = campaigns.find((campaign) => campaign.id === pledgeCampaignId) ?? campaigns[0];
+  const validPledge = Number.isSafeInteger(amountCents) && amountCents >= 1 && amountCents <= 100000;
   const activeDialog = showFilingPlan ? "filing" : showContribution ? "contribution" : showProposal ? "proposal" : selected ? "campaign" : null;
   const returnFocus = useRef<HTMLElement | null>(null);
 
@@ -175,7 +187,7 @@ function App() {
       if (event.key === "Escape") {
         event.preventDefault();
         if (activeDialog === "filing") setShowFilingPlan(false);
-        else if (activeDialog === "contribution") setShowContribution(false);
+        else if (activeDialog === "contribution") closePledge();
         else if (activeDialog === "proposal") setShowProposal(false);
         else closeCampaign();
         return;
@@ -213,6 +225,22 @@ function App() {
 
   function closeCampaign() {
     window.location.hash = "#campaigns";
+  }
+
+  function openPledge(campaign: Campaign) {
+    setPledgeCampaignId(campaign.id);
+    setAmountCents(50);
+    setCustomCents("");
+  }
+
+  function closePledge() {
+    setPledgeCampaignId(null);
+  }
+
+  function updateCustomCents(value: string) {
+    setCustomCents(value);
+    const cents = Number(value);
+    setAmountCents(/^\d+$/.test(value) && Number.isSafeInteger(cents) ? cents : 0);
   }
 
   async function copyCampaignLink() {
@@ -259,7 +287,7 @@ function App() {
         </a>
         <nav aria-label="Main navigation">
           <a href="#campaigns">Questions</a>
-          <a href="#how-it-works">The method</a>
+          <a href="#funding">Pledges</a>
           <button className="text-button" type="button" onClick={() => setShowProposal(true)}>
             Propose a question ↗
           </button>
@@ -271,13 +299,17 @@ function App() {
           <div className="civic-cover-lead">
             <p className="civic-label">Issue 01 / Access to information</p>
             <h1 id="cover-title">Who has<br />the records<br />we need?</h1>
-            <p>Common Record turns shared questions into public evidence.</p>
+            <p>Common Record turns shared questions into public evidence. Even a 50¢ pledge could help a question move forward—if enough people join.</p>
+            <button className="cover-pledge" type="button" onClick={() => openPledge(campaigns[0])}>Preview a pledge from 1¢ <ArrowIcon /></button>
           </div>
           <div className="civic-cover-feature">
             <p className="civic-label">{campaigns[0].source === "database" ? "The first campaign / Ontario" : "A pilot preview / Ontario"}</p>
             <h2>{campaigns[0].title}</h2>
             <p>{campaigns[0].summary}</p>
-            <button type="button" onClick={() => openCampaign(campaigns[0])}>Read the campaign <ArrowIcon /></button>
+            <div className="cover-actions">
+              <button type="button" onClick={() => openCampaign(campaigns[0])}>Read the campaign <ArrowIcon /></button>
+              <button type="button" onClick={() => openPledge(campaigns[0])}>Back it with 50¢ <ArrowIcon /></button>
+            </div>
           </div>
         </section>
         <section className="civic-cover-notes" aria-label="First campaign facts">
@@ -309,7 +341,7 @@ function App() {
           </div>
           <div className="campaign-grid">
             {visibleCampaigns.map((campaign) => (
-              <CampaignCard key={campaign.id} campaign={campaign} onOpen={() => openCampaign(campaign)} />
+              <CampaignCard key={campaign.id} campaign={campaign} onOpen={() => openCampaign(campaign)} onPledge={() => openPledge(campaign)} />
             ))}
           </div>
           {ideaTheme === "All" && (
@@ -317,6 +349,21 @@ function App() {
               {showAllIdeas ? "Show fewer ideas" : `Browse all ${editorialIdeas.length} ideas`} <ArrowIcon />
             </button>
           )}
+        </section>
+
+        <section className="funding-section" id="funding" aria-labelledby="funding-title">
+          <div className="funding-intro">
+            <p className="civic-label">A proposal for shared funding</p>
+            <h2 id="funding-title">Pennies count.<br />Only if enough add up.</h2>
+            <p>Pick a question and preview what you might pitch in: 1¢, 50¢ or more. Before real funding opens, each campaign would show its target, deadline and expected costs.</p>
+            <button type="button" onClick={() => openPledge(campaigns[0])}>Preview a 50¢ pledge <ArrowIcon /></button>
+          </div>
+          <div className="funding-rules">
+            <div><span>01 / Choose</span><strong>Your amount is yours to choose.</strong><p>Small pledges can show that a question matters. This preview does not save your choice or take card details.</p></div>
+            <div><span>02 / Reach the goal</span><strong>Enough people need to join.</strong><p>The planned model is all or nothing: supporters would confirm a real payment only after the published target is reached.</p></div>
+            <div><span>03 / If it falls short</span><strong>You owe nothing.</strong><p>If a future checkout ever collects funds before a goal is met, an unsuccessful campaign would return them in full.</p></div>
+            <p className="funding-fineprint">A 1¢ card charge is not available. Tiny pledges would need to be grouped, with the exact charge shown for approval before any payment.</p>
+          </div>
         </section>
 
         <section className="process-section" id="how-it-works">
@@ -327,22 +374,27 @@ function App() {
           </div>
           <ol className="steps">
             <li><span>01</span><div><h3>Define the question</h3><p>Choose useful records and verify who holds them.</p></div></li>
-            <li><span>02</span><div><h3>Show the plan</h3><p>Publish the scope, likely costs and intended output.</p></div></li>
-            <li><span>03</span><div><h3>Request the records</h3><p>File with human approval and document the response.</p></div></li>
-            <li><span>04</span><div><h3>Open the answer</h3><p>Share source files, gaps and comparable data.</p></div></li>
+            <li><span>02</span><div><h3>Show the target</h3><p>Publish the scope, deadline, likely costs and intended output before taking payments.</p></div></li>
+            <li><span>03</span><div><h3>Fund it together</h3><p>Invite small pledges. If the target is missed, supporters do not pay.</p></div></li>
+            <li><span>04</span><div><h3>Request the records</h3><p>After funding and human approval, file the requests and document the response.</p></div></li>
+            <li><span>05</span><div><h3>Open the answer</h3><p>Share source files, gaps and comparable data.</p></div></li>
           </ol>
         </section>
 
         <section className="closing-section">
           <p className="civic-label">Have a stubborn public question?</p>
           <h2>Let's put it<br />on record.</h2>
-          <button type="button" onClick={() => setShowProposal(true)}>Propose a question <ArrowIcon /></button>
+          <p>Preview a small pledge or a new question. Neither is collected yet.</p>
+          <div className="closing-actions">
+            <button type="button" onClick={() => openPledge(campaigns[0])}>Preview a pledge <ArrowIcon /></button>
+            <button type="button" onClick={() => setShowProposal(true)}>Propose a question <ArrowIcon /></button>
+          </div>
         </section>
       </main>
 
       <footer inert={Boolean(activeDialog)}>
         <div className="brand">Common Record</div>
-        <p>A working public-information project. No money collected and no requests filed through this site.</p>
+        <p>A working public-information project. Pledges are previews; no money is collected and no requests are filed through this site.</p>
         <span><a href="?view=mockups&concept=magazine">Design archive</a></span>
       </footer>
 
@@ -377,10 +429,8 @@ function App() {
                 <div><span className="mini-label">Concept only</span><strong>This campaign has not been researched or prepared for filing.</strong></div>
               </div>
             )}
-            {active.status === "pilot" && <>
-              <button className="button primary wide" type="button" onClick={() => setShowContribution(true)}>Preview a contribution</button>
-              <p className="prototype-note">Prototype only—no payment will be collected.</p>
-            </>}
+            <button className="button primary wide" type="button" onClick={() => openPledge(active)}>Preview a pledge from 1¢</button>
+            <p className="prototype-note">No funding target is set for this question. No payment or pledge is collected.</p>
           </article>
         </div>
       )}
@@ -401,17 +451,28 @@ function App() {
       )}
 
       {showContribution && (
-        <div className="overlay nested" role="presentation" onMouseDown={() => setShowContribution(false)}>
+        <div className="overlay nested" role="presentation" onMouseDown={closePledge}>
           <div className="contribution-panel" role="dialog" aria-modal="true" aria-labelledby="contribution-title" tabIndex={-1} data-dialog="contribution" onMouseDown={(e) => e.stopPropagation()}>
-            <button className="close" type="button" onClick={() => setShowContribution(false)} aria-label="Close">×</button>
-            <p className="kicker">Back this question</p>
-            <h2 id="contribution-title">Choose an amount</h2>
-            <div className="amounts">
-              {[1, 5, 10, 25].map((value) => <button className={amount === value ? "active" : ""} type="button" key={value} onClick={() => setAmount(value)}>${value}</button>)}
+            <button className="close" type="button" onClick={closePledge} aria-label="Close">×</button>
+            <p className="kicker">Pledge preview · no payment</p>
+            <h2 id="contribution-title">What would you pitch in?</h2>
+            <p className="pledge-subject">For: <strong>{pledgeCampaign.title}</strong></p>
+            <p>Choose an amount now. If a future campaign reaches its stated target, you would be asked to confirm a real payment. If it falls short, you owe nothing.</p>
+            <div className="amounts" role="group" aria-label="Choose a preview pledge amount">
+              {pledgeAmounts.map(({ cents, label }) => <button
+                className={customCents === "" && amountCents === cents ? "active" : ""}
+                type="button"
+                key={cents}
+                aria-pressed={customCents === "" && amountCents === cents}
+                onClick={() => { setCustomCents(""); setAmountCents(cents); }}
+              >{label}</button>)}
             </div>
-            <p>Your <strong>{money.format(amount)}</strong> demo contribution helps cover filing and records-processing costs.</p>
-            <button className="button primary wide" type="button" onClick={() => { setShowContribution(false); closeCampaign(); notify("Demo contribution preview complete. No payment was collected."); }}>Continue</button>
-            <p className="prototype-note">No account or payment required in this prototype.</p>
+            <label className="custom-pledge">Or choose an amount in cents
+              <input type="number" min="1" max="100000" step="1" inputMode="numeric" value={customCents} onChange={(event) => updateCustomCents(event.target.value)} placeholder="e.g. 75 for 75¢" />
+            </label>
+            <p className="pledge-total" role="status">{validPledge ? <>Preview pledge: <strong>{pledgeMoney.format(amountCents / 100)}</strong></> : "Enter an amount from 1¢ to $1,000."}</p>
+            <button className="button primary wide" type="button" disabled={!validPledge} onClick={() => { closePledge(); notify("Preview complete. No pledge was saved and no payment was taken."); }}>Finish preview</button>
+            <p className="prototype-note">No card details, charge or saved pledge. Tiny amounts such as 1¢ would need to be grouped before a future payment could be offered.</p>
           </div>
         </div>
       )}

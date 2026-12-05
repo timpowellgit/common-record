@@ -56,7 +56,7 @@ describe("public dialogs", () => {
 
   it("keeps a nested contribution preview above the campaign and returns to it on Escape", async () => {
     await renderApp();
-    const trigger = container?.querySelector<HTMLButtonElement>(".campaign-card button");
+    const trigger = container?.querySelector<HTMLButtonElement>('.campaign-card button[aria-label^="View"]');
     act(() => {
       trigger?.focus();
       trigger?.click();
@@ -65,7 +65,7 @@ describe("public dialogs", () => {
     expect(container?.querySelector('[data-dialog="campaign"]')).toBeTruthy();
 
     const preview = Array.from(container?.querySelectorAll<HTMLButtonElement>('[data-dialog="campaign"] button') ?? [])
-      .find((button) => button.textContent?.includes("Preview a contribution"));
+      .find((button) => button.textContent?.includes("Preview a pledge"));
     act(() => preview?.click());
     const nested = container?.querySelector<HTMLElement>('[data-dialog="contribution"]');
     expect(nested?.getAttribute("aria-labelledby")).toBe("contribution-title");
@@ -75,6 +75,30 @@ describe("public dialogs", () => {
     act(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
     expect(container?.querySelector('[data-dialog="contribution"]')).toBeNull();
     expect(document.activeElement).toBe(container?.querySelector('[data-dialog="campaign"]'));
+  });
+
+  it("previews a penny pledge for the selected question without taking payment", async () => {
+    await renderApp();
+    const fetchCalls = vi.mocked(fetch).mock.calls.length;
+    const idea = Array.from(container?.querySelectorAll<HTMLElement>(".campaign-card") ?? [])
+      .find((card) => card.textContent?.includes("The American back door"));
+    const trigger = idea?.querySelector<HTMLButtonElement>(".card-pledge");
+    act(() => trigger?.click());
+
+    const dialog = container?.querySelector<HTMLElement>('[data-dialog="contribution"]');
+    expect(dialog?.textContent).toContain("The American back door");
+    expect(dialog?.textContent).toContain("No card details");
+    expect(dialog?.textContent).toContain("$0.50");
+    const penny = Array.from(dialog?.querySelectorAll<HTMLButtonElement>(".amounts button") ?? [])
+      .find((button) => button.textContent === "1¢");
+    act(() => penny?.click());
+    expect(dialog?.querySelector(".pledge-total")?.textContent).toContain("$0.01");
+    const finish = Array.from(dialog?.querySelectorAll<HTMLButtonElement>("button") ?? [])
+      .find((button) => button.textContent === "Finish preview");
+    act(() => finish?.click());
+    expect(container?.querySelector('[data-dialog="contribution"]')).toBeNull();
+    expect(container?.querySelector(".toast")?.textContent).toContain("No pledge was saved and no payment was taken");
+    expect(vi.mocked(fetch).mock.calls.length).toBe(fetchCalls);
   });
 });
 
