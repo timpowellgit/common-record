@@ -1,8 +1,11 @@
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { secureHeaders } from "hono/secure-headers";
 import { publicTimelineEventTypes } from "../src/domain/timeline";
 import type { OperatorAuth, OperatorIdentity } from "./auth";
 import type { Db, StaffUser } from "./db";
 import { createRequestApi } from "./request-api";
+import { isJsonWrite, isSameOriginWrite } from "./security";
 
 export type AppDeps = {
   db: Db | null;
@@ -27,6 +30,8 @@ function isRealDate(value: string): boolean {
 
 export function createApp({ db, operatorAuth }: AppDeps) {
   const app = new Hono<AppEnv>();
+
+  app.use("/api/*", secureHeaders());
 
   app.get("/api/health", async (c) => {
     if (!db) {
@@ -79,6 +84,11 @@ export function createApp({ db, operatorAuth }: AppDeps) {
 
   const operator = new Hono<AppEnv>();
 
+  operator.use("*", bodyLimit({
+    maxSize: 8 * 1024,
+    onError: (c) => c.json({ error: "Operator request body is too large." }, 413),
+  }));
+
   operator.use("*", async (c, next) => {
     c.header("Cache-Control", "no-store");
     if (!db) {
@@ -87,6 +97,12 @@ export function createApp({ db, operatorAuth }: AppDeps) {
     const identity = await operatorAuth.authenticate(c.req.raw);
     if (!identity) {
       return c.json({ error: "Operator access required." }, 401);
+    }
+    if (!isSameOriginWrite(c.req.raw)) {
+      return c.json({ error: "A same-origin request is required." }, 403);
+    }
+    if (!isJsonWrite(c.req.raw)) {
+      return c.json({ error: "An application/json body is required." }, 415);
     }
     let staff: StaffUser | null;
     try {

@@ -26,6 +26,8 @@ export type OperatorRequest = {
   filingMethod: string;
   filingDestination: string;
   filingRoute?: {
+    version: number;
+    instructions: string | null;
     sourceUrl: string;
     verifiedOn: string;
     expiresOn: string;

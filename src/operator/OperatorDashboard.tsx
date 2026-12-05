@@ -3,6 +3,7 @@ import { demoNursingAgencyFilingPlan } from "../data/demo-filing-plan";
 import { FilingPackage } from "./FilingPackage";
 import { demoOperatorRequests } from "./demoRequests";
 import { PublishEventForm } from "./PublishEventForm";
+import { RouteReview } from "./RouteReview";
 import { useOperatorRequests } from "./useOperatorRequests";
 import {
   requestStatuses,
@@ -44,7 +45,7 @@ export function OperatorDashboard({
   initialRequests = demoOperatorRequests,
   storageKey,
 }: OperatorDashboardProps) {
-  const { requests, updateRequest, resetRequests, reloadRequests, mode, error, pendingId } = useOperatorRequests(
+  const { requests, updateRequest, reviewRoute, resetRequests, reloadRequests, mode, error, pendingId } = useOperatorRequests(
     initialRequests,
     storageKey,
   );
@@ -234,6 +235,13 @@ export function OperatorDashboard({
                 void updateRequest(request.id, { operatorNotes: event.target.value }, "Operator notes updated.")
               } />
             </label> : <OperatorNoteEditor request={request} disabled={pendingId === request.id} onSave={(note) => updateRequest(request.id, { operatorNotes: note }, "Operator note added.")} />}
+
+            {mode === "server" && <RouteReview
+              key={`${request.id}:${request.version ?? 0}`}
+              request={request}
+              disabled={pendingId === request.id || (request.status !== "draft" && request.status !== "approved")}
+              onReview={(input) => reviewRoute(request.id, input)}
+            />}
 
             <FilingPackage
               request={request}

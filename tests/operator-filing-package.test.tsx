@@ -9,6 +9,8 @@ function renderPackage(isCurrent: boolean, withRoute = true) {
   const request = {
     ...demoOperatorRequests[0],
     filingRoute: withRoute ? {
+      version: 1,
+      instructions: null,
       sourceUrl: "https://institution.example.test/foi",
       verifiedOn: today,
       expiresOn: today,
