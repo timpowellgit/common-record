@@ -41,8 +41,8 @@ const previewCampaigns: Campaign[] = [
   },
 ];
 
-const ideaThemes: IdeaTheme[] = ["Climate & resilience", "Health & care", "Public services", "International affairs"];
-const featuredIdeaOrder = ["toronto-heat-spaces", "canada-israel-export-controls", "ontario-care-inspections", "bc-wildfire-treatments", "broadband-project-milestones"];
+const ideaThemes: IdeaTheme[] = ["War & foreign policy", "Policing & dissent", "Climate & extraction", "Public money & housing", "Labour & work"];
+const featuredIdeaOrder = ["arms-through-us", "palestine-protest-policing-cost", "pipeline-public-risk", "housing-expiring-funds", "warehouse-quotas-safety"];
 
 function fromEditorialIdea(idea: EditorialIdea): Campaign {
   return {
@@ -289,10 +289,10 @@ function App() {
         <section className="campaign-section" id="campaigns">
           <div className="section-heading">
             <div>
-              <p className="civic-label">The question desk / {editorialIdeas.length} ideas</p>
-              <h2>Questions worth<br />putting on record.</h2>
+              <p className="civic-label">The record desk / {editorialIdeas.length} leads</p>
+              <h2>Follow the money.<br />Open the record.</h2>
             </div>
-            <p>One researched pilot and {editorialIdeas.length} questions to explore. Each idea is a possible request, not an active campaign or a claim about what its records will show.</p>
+            <p>One researched pilot and {editorialIdeas.length} investigations to test. Each is a question, not a finding or a filed request.</p>
           </div>
           <p className="civic-label" role="status">
             {discoveryState === "database" && `${databaseCampaigns?.length ?? 0} database campaign${databaseCampaigns?.length === 1 ? "" : "s"} · other ideas are previews`}

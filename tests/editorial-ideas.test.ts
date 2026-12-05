@@ -3,7 +3,7 @@ import { editorialIdeas } from "../src/data/editorial-ideas";
 
 describe("editorial question ideas", () => {
   it("has distinct shareable IDs and official HTTPS context links", () => {
-    expect(editorialIdeas.length).toBeGreaterThanOrEqual(20);
+    expect(editorialIdeas).toHaveLength(12);
     expect(new Set(editorialIdeas.map((idea) => idea.id)).size).toBe(editorialIdeas.length);
     for (const idea of editorialIdeas) {
       expect(idea.id).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
@@ -14,9 +14,16 @@ describe("editorial question ideas", () => {
     }
   });
 
-  it("includes several Canadian records questions about Israel and Palestine", () => {
-    const related = editorialIdeas.filter((idea) => idea.theme === "International affairs");
-    expect(related.length).toBeGreaterThanOrEqual(4);
-    expect(related.every((idea) => /Global Affairs Canada|Immigration, Refugees and Citizenship Canada/.test(idea.institution))).toBe(true);
+  it("includes the requested Israel and Palestine records angles", () => {
+    for (const id of [
+      "arms-through-us",
+      "israeli-arms-procurement",
+      "palestine-protest-policing-cost",
+      "protester-data-retention",
+      "campus-protest-rules",
+      "gaza-aid-obstacles",
+    ]) {
+      expect(editorialIdeas.some((idea) => idea.id === id)).toBe(true);
+    }
   });
 });
