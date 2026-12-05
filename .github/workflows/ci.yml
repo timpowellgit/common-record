@@ -31,5 +31,7 @@ jobs:
         run: npm run check
       - name: Test
         run: npm test
+      - name: Test limited database role
+        run: bash scripts/test-runtime-role.sh
       - name: Build
         run: npm run build

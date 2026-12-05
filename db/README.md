@@ -29,6 +29,10 @@ for the non-destructive recovery drill and its unproved gates.
 - `migrations/0002_filing_route_versions.sql` protects each reviewed route
   version from edits or deletion. Apply it after `0001` before enabling route
   review. It is tested locally but **not applied to production**.
+- `migrations/0003_runtime_role.sql` prepares a least-privilege Worker login
+  without a password. Apply it after `0001` and `0002` on an isolated branch
+  first. It has **not** been applied to production or connected to Hyperdrive.
+  See [the cutover plan](../docs/db-runtime-least-privilege.md).
 
 ## Running locally for review
 
@@ -38,6 +42,8 @@ psql postgresql://postgres:dev@localhost:5432/postgres -f db/schema.sql
 psql postgresql://postgres:dev@localhost:5432/postgres -f db/seed.sql
 psql postgresql://postgres:dev@localhost:5432/postgres -f db/migrations/0001_operator_workflow.sql
 psql postgresql://postgres:dev@localhost:5432/postgres -f db/migrations/0002_filing_route_versions.sql
+psql postgresql://postgres:dev@localhost:5432/postgres -f db/migrations/0003_runtime_role.sql
+psql postgresql://postgres:dev@localhost:5432/postgres -f db/security/runtime-role-check.sql
 ```
 
 No migration tool is wired up yet. Review changes against an isolated database
