@@ -26,6 +26,9 @@ for the non-destructive recovery drill and its unproved gates.
 - `migrations/0001_operator_workflow.sql` adds versioned operator checklist
   state and an append-only note guard. It is tested locally but **not applied
   to production**; the Worker request routes must not be activated before it.
+- `migrations/0002_filing_route_versions.sql` protects each reviewed route
+  version from edits or deletion. Apply it after `0001` before enabling route
+  review. It is tested locally but **not applied to production**.
 
 ## Running locally for review
 
@@ -34,6 +37,7 @@ docker run --name common-record-db -e POSTGRES_PASSWORD=dev -p 5432:5432 -d post
 psql postgresql://postgres:dev@localhost:5432/postgres -f db/schema.sql
 psql postgresql://postgres:dev@localhost:5432/postgres -f db/seed.sql
 psql postgresql://postgres:dev@localhost:5432/postgres -f db/migrations/0001_operator_workflow.sql
+psql postgresql://postgres:dev@localhost:5432/postgres -f db/migrations/0002_filing_route_versions.sql
 ```
 
 No migration tool is wired up yet. Review changes against an isolated database

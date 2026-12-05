@@ -39,7 +39,7 @@ function makeDb(overrides: Partial<Db> = {}): Db {
 const path = "/campaigns/pilot/requests/pilot:uhn/route-review";
 function post(db: Db, value: unknown = body, auth = signedIn, headers: Record<string, string> = {}) {
   return createRequestApi({ db, operatorAuth: auth }).request(path, {
-    method: "POST", headers: { "content-type": "application/json", ...headers },
+    method: "POST", headers: { "content-type": "application/json", origin: "http://localhost", ...headers },
     body: JSON.stringify(value),
   });
 }
@@ -55,6 +55,7 @@ describe("operator route review", () => {
 
   it("requires same-origin JSON and rejects unsafe or incomplete evidence", async () => {
     expect((await post(makeDb(), body, signedIn, { origin: "https://evil.example" })).status).toBe(403);
+    expect((await post(makeDb(), body, signedIn, { origin: "" })).status).toBe(403);
     expect((await post(makeDb(), body, signedIn, { "content-type": "text/plain" })).status).toBe(415);
     for (const bad of [
       { sourceUrl: "javascript:alert(1)" },

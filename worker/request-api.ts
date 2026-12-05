@@ -167,13 +167,6 @@ export function createRequestApi({ db, operatorAuth }: Dependencies) {
     if (!slugPattern.test(campaignSlug) || !requestIdPattern.test(externalId)) {
       return c.json({ error: "Unknown request." }, 404);
     }
-    if (c.req.header("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
-      return c.json({ error: "A JSON request is required." }, 415);
-    }
-    const origin = c.req.header("origin");
-    if (origin && origin !== new URL(c.req.url).origin) {
-      return c.json({ error: "Cross-origin route changes are not allowed." }, 403);
-    }
     let body: unknown;
     try { body = await c.req.json(); } catch { return c.json({ error: "Expected a JSON body." }, 400); }
     if (!isObject(body)) return c.json({ error: "Expected a JSON object." }, 400);
